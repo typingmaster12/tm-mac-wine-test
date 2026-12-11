@@ -82,16 +82,17 @@ jobs:
         if: success()
         run: |
           WINEBIN="$PWD/sources/wine/wine"
-          if [ ! -x "$WINEBIN" ]; then WINEBIN=$(find sources/wine -maxdepth 3 -name wine -perm -u+x -type f | head -1); fi
+          if [ ! -x "$WINEBIN" ]; then WINEBIN=$(find sources/wine -maxdepth 3 -name wine -perm -u+x | head -1); fi
           echo "Using wine binary: $WINEBIN"
           export WINEPREFIX="$HOME/.wine-crossover-test"
           export WINEDEBUG=+seh
+          REPO_ROOT="$PWD"
           cd "TypingMaster.app/Contents/Resources/typingmaster"
-          ("$WINEBIN" TypingMaster.exe > ../../../../../main-app-crossover.log 2>&1 &)
+          ("$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1 &)
           sleep "${{ github.event.inputs.run_seconds }}"
           pkill -f "TypingMaster.exe" || true
           sleep 2
-          ("$WINEBIN" unprot.exe > ../../../../../backup-app-crossover.log 2>&1 &)
+          ("$WINEBIN" unprot.exe > "$REPO_ROOT/backup-app-crossover.log" 2>&1 &)
           sleep "${{ github.event.inputs.run_seconds }}"
           pkill -f "unprot.exe" || true
           sleep 2
