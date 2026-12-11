@@ -44,7 +44,7 @@ jobs:
           export CXX="clang++ -arch x86_64 -isysroot $SDKROOT"
           export CFLAGS="-isysroot $SDKROOT"
           export LDFLAGS="-isysroot $SDKROOT"
-          ./configure --host=x86_64-apple-darwin --disable-tests --enable-archs=x86_64 --without-freetype 2>&1 | tee ../../configure.log | tail -150
+          ./configure --host=x86_64-apple-darwin --disable-tests --enable-archs=x86_64 --without-freetype --without-vulkan 2>&1 | tee ../../configure.log | tail -150
 
       - name: Build
         working-directory: sources/wine
