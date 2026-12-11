@@ -35,9 +35,7 @@ jobs:
       - name: Extract the wine and moltenvk subtrees
         run: |
           tar -xzf crossover-sources.tar.gz sources/wine sources/moltenvk
-          sed -i '' '1i\
-#define SONAME_LIBVULKAN "/opt/homebrew/lib/libMoltenVK.dylib"
-' sources/wine/dlls/win32u/vulkan.c
+          { echo '#define SONAME_LIBVULKAN "/opt/homebrew/lib/libMoltenVK.dylib"'; cat sources/wine/dlls/win32u/vulkan.c; } > /tmp/vulkan.c.patched && mv /tmp/vulkan.c.patched sources/wine/dlls/win32u/vulkan.c
 
       - name: Configure
         working-directory: sources/wine
