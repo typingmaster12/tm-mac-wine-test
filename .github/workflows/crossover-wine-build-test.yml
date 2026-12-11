@@ -39,7 +39,11 @@ jobs:
         working-directory: sources/wine
         run: |
           export PATH="$HOME/llvm-mingw/bin:/opt/homebrew/opt/bison/bin:$PATH"
-          ./configure --disable-tests --enable-archs=x86_64 2>&1 | tee ../../configure.log | tail -150
+          export CC="clang -arch x86_64"
+          export CXX="clang++ -arch x86_64"
+          export CFLAGS="-arch x86_64"
+          export LDFLAGS="-arch x86_64"
+          ./configure --host=x86_64-apple-darwin --disable-tests --enable-archs=x86_64 2>&1 | tee ../../configure.log | tail -150
 
       - name: Build
         working-directory: sources/wine
