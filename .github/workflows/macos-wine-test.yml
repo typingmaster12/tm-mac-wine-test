@@ -46,6 +46,33 @@ jobs:
           sleep 2
         continue-on-error: true
 
+      - name: Run main app with wbemprox disabled (WMI off)
+        run: |
+          export WINEDEBUG=+seh
+          export WINEDLLOVERRIDES="wbemprox="
+          ("./TypingMaster.app/Contents/MacOS/TypingMaster" > main-app-nowbem.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "TypingMaster.exe" || true
+          sleep 2
+        continue-on-error: true
+
+      - name: Force Windows 7 compatibility mode in the wine prefix
+        run: |
+          export WINEPREFIX="$HOME/Library/Application Support/TypingMaster/wineprefix"
+          WINEBIN="$PWD/TypingMaster.app/Contents/Resources/wine/bin/wine"
+          "$WINEBIN" wineboot --init > wineboot.log 2>&1 || true
+          "$WINEBIN" reg add "HKEY_CURRENT_USER\Software\Wine" /v Version /d win7 /f > winever.log 2>&1 || true
+        continue-on-error: true
+
+      - name: Run main app forced to Windows 7 compatibility mode
+        run: |
+          export WINEDEBUG=+seh
+          ("./TypingMaster.app/Contents/MacOS/TypingMaster" > main-app-win7.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "TypingMaster.exe" || true
+          sleep 2
+        continue-on-error: true
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -54,3 +81,7 @@ jobs:
           path: |
             main-app.log
             backup-app.log
+            main-app-nowbem.log
+            main-app-win7.log
+            wineboot.log
+            winever.log
