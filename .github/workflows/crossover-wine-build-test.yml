@@ -42,11 +42,11 @@ jobs:
         run: |
           export PATH="$HOME/llvm-mingw/bin:/opt/homebrew/opt/bison/bin:$PATH"
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
-          export CC="clang -arch x86_64 -isysroot $SDKROOT"
-          export CXX="clang++ -arch x86_64 -isysroot $SDKROOT"
+          export CC="clang -isysroot $SDKROOT"
+          export CXX="clang++ -isysroot $SDKROOT"
           export CFLAGS="-isysroot $SDKROOT"
           export LDFLAGS="-isysroot $SDKROOT"
-          ./configure --host=x86_64-apple-darwin --disable-tests --enable-archs=x86_64 --without-freetype 2>&1 | tee ../../configure.log | tail -150
+          ./configure --disable-tests 2>&1 | tee ../../configure.log | tail -150
 
       - name: Build
         working-directory: sources/wine
