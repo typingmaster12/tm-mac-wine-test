@@ -1,0 +1,56 @@
+name: macOS Wine TypingMaster test
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_url:
+        description: "URL of the Mac beta zip to test"
+        required: false
+        default: "https://staging.typingmagic.com/TypingMaster-Mac-Beta3.zip"
+      run_seconds:
+        description: "Seconds to let each exe run before killing it"
+        required: false
+        default: "45"
+
+jobs:
+  test:
+    runs-on: macos-13
+    steps:
+      - name: Download package
+        run: curl -L -o pkg.zip "${{ github.event.inputs.package_url }}"
+
+      - name: Unzip
+        run: unzip -q pkg.zip
+
+      - name: Fix quarantine and permissions
+        run: |
+          xattr -cr "TypingMaster.app" "TypingMaster (Backup).app" || true
+          chmod 755 "TypingMaster.app/Contents/MacOS/TypingMaster"
+          chmod 755 "TypingMaster (Backup).app/Contents/MacOS/TypingMasterBackup"
+
+      - name: Run main app (TypingMaster.exe v11) with SEH trace
+        run: |
+          export WINEDEBUG=+seh
+          ("./TypingMaster.app/Contents/MacOS/TypingMaster" > main-app.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "TypingMaster.exe" || true
+          sleep 2
+        continue-on-error: true
+
+      - name: Run backup app (unprot.exe v10) with SEH trace
+        run: |
+          export WINEDEBUG=+seh
+          ("./TypingMaster (Backup).app/Contents/MacOS/TypingMasterBackup" > backup-app.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "unprot.exe" || true
+          sleep 2
+        continue-on-error: true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine-test-logs
+          path: |
+            main-app.log
+            backup-app.log
