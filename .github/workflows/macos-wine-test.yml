@@ -73,6 +73,25 @@ jobs:
           sleep 2
         continue-on-error: true
 
+      - name: Run backup app (unprot.exe v10) with wbemprox disabled
+        run: |
+          export WINEDEBUG=+seh
+          export WINEDLLOVERRIDES="wbemprox="
+          ("./TypingMaster (Backup).app/Contents/MacOS/TypingMasterBackup" > backup-app-nowbem.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "unprot.exe" || true
+          sleep 2
+        continue-on-error: true
+
+      - name: Run backup app (unprot.exe v10) forced to Windows 7 compatibility mode
+        run: |
+          export WINEDEBUG=+seh
+          ("./TypingMaster (Backup).app/Contents/MacOS/TypingMasterBackup" > backup-app-win7.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "unprot.exe" || true
+          sleep 2
+        continue-on-error: true
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -83,5 +102,7 @@ jobs:
             backup-app.log
             main-app-nowbem.log
             main-app-win7.log
+            backup-app-nowbem.log
+            backup-app-win7.log
             wineboot.log
             winever.log
