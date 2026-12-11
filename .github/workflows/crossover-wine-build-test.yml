@@ -1,0 +1,92 @@
+name: Build CrossOver-patched Wine from source and test TypingMaster
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_url:
+        description: "URL of the Mac beta zip (for the program files + test exes)"
+        required: false
+        default: "https://staging.typingmagic.com/TypingMaster-Mac-Beta3.zip"
+      run_seconds:
+        description: "Seconds to let each exe run before killing it"
+        required: false
+        default: "45"
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 300
+    steps:
+      - name: Install build dependencies
+        run: |
+          brew install bison pkg-config freetype gettext mingw-w64 || true
+          echo "/opt/homebrew/opt/bison/bin" >> "$GITHUB_PATH"
+
+      - name: Download CrossOver GPL source tarball
+        run: curl -L -o crossover-sources.tar.gz "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
+
+      - name: Extract only the wine subtree
+        run: tar -xzf crossover-sources.tar.gz sources/wine
+
+      - name: Configure
+        working-directory: sources/wine
+        run: |
+          export PATH="/opt/homebrew/opt/bison/bin:$PATH"
+          ./configure --disable-tests 2>&1 | tee ../../configure.log | tail -100
+
+      - name: Build
+        working-directory: sources/wine
+        run: |
+          export PATH="/opt/homebrew/opt/bison/bin:$PATH"
+          make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -200
+        continue-on-error: true
+
+      - name: Locate built wine binary
+        run: |
+          find sources/wine -maxdepth 3 -name "wine" -perm -u+x -type f 2>/dev/null
+          find sources/wine -maxdepth 3 -name "wine64" -perm -u+x -type f 2>/dev/null
+
+      - name: Upload build logs (always, even on failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crossover-build-logs
+          path: |
+            configure.log
+            build.log
+
+      - name: Download TypingMaster test package
+        if: success()
+        run: curl -L -o pkg.zip "${{ github.event.inputs.package_url }}"
+
+      - name: Unzip test package
+        if: success()
+        run: unzip -q pkg.zip
+
+      - name: Run both exes against the freshly built CrossOver wine
+        if: success()
+        run: |
+          WINEBIN="$PWD/sources/wine/wine"
+          if [ ! -x "$WINEBIN" ]; then WINEBIN=$(find sources/wine -maxdepth 3 -name wine -perm -u+x -type f | head -1); fi
+          echo "Using wine binary: $WINEBIN"
+          export WINEPREFIX="$HOME/.wine-crossover-test"
+          export WINEDEBUG=+seh
+          cd "TypingMaster.app/Contents/Resources/typingmaster"
+          ("$WINEBIN" TypingMaster.exe > ../../../../../main-app-crossover.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "TypingMaster.exe" || true
+          sleep 2
+          ("$WINEBIN" unprot.exe > ../../../../../backup-app-crossover.log 2>&1 &)
+          sleep "${{ github.event.inputs.run_seconds }}"
+          pkill -f "unprot.exe" || true
+          sleep 2
+        continue-on-error: true
+
+      - name: Upload test run logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crossover-test-logs
+          path: |
+            main-app-crossover.log
+            backup-app-crossover.log
