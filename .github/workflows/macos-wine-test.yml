@@ -14,7 +14,7 @@ on:
 
 jobs:
   test:
-    runs-on: macos-13
+    runs-on: macos-latest
     steps:
       - name: Download package
         run: curl -L -o pkg.zip "${{ github.event.inputs.package_url }}"
