@@ -33,7 +33,11 @@ jobs:
         run: curl -L -o crossover-sources.tar.gz "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
 
       - name: Extract the wine and moltenvk subtrees
-        run: tar -xzf crossover-sources.tar.gz sources/wine sources/moltenvk
+        run: |
+          tar -xzf crossover-sources.tar.gz sources/wine sources/moltenvk
+          sed -i '' '1i\
+#define SONAME_LIBVULKAN "/opt/homebrew/lib/libMoltenVK.dylib"
+' sources/wine/dlls/win32u/vulkan.c
 
       - name: Configure
         working-directory: sources/wine
@@ -50,7 +54,7 @@ jobs:
         working-directory: sources/wine
         run: |
           export PATH="$HOME/llvm-mingw/bin:/opt/homebrew/opt/bison/bin:$PATH"
-          make EXTRACFLAGS='-DSONAME_LIBVULKAN=\"/opt/homebrew/lib/libMoltenVK.dylib\"' -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
+          make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
         continue-on-error: true
 
       - name: Locate built wine binary
