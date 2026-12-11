@@ -36,6 +36,7 @@ jobs:
         run: |
           tar -xzf crossover-sources.tar.gz sources/wine sources/moltenvk
           { echo '#define SONAME_LIBVULKAN "/opt/homebrew/lib/libMoltenVK.dylib"'; cat sources/wine/dlls/win32u/vulkan.c; } > /tmp/vulkan.c.patched && mv /tmp/vulkan.c.patched sources/wine/dlls/win32u/vulkan.c
+          python3 -c "p='sources/wine/dlls/winemac.drv/cocoa_window.m'; s=open(p).read(); old='CAMetalLayer *layer = [WineMetalLayer layer];   /* CW HACK 22435 */'; assert old in s; s=s.replace(old, '#if defined(__x86_64__)\n        ' + old + '\n#else\n        CAMetalLayer *layer = [CAMetalLayer layer];\n#endif'); open(p,'w').write(s)"
 
       - name: Configure
         working-directory: sources/wine
