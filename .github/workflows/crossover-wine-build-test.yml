@@ -22,6 +22,13 @@ jobs:
           brew install bison pkg-config freetype gettext mingw-w64 || true
           echo "/opt/homebrew/opt/bison/bin" >> "$GITHUB_PATH"
 
+      - name: Install llvm-mingw (needed for PE cross-compilation on aarch64 host)
+        run: |
+          curl -L -o llvm-mingw.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-macos-universal.tar.xz"
+          mkdir -p "$HOME/llvm-mingw"
+          tar -xJf llvm-mingw.tar.xz -C "$HOME/llvm-mingw" --strip-components=1
+          echo "$HOME/llvm-mingw/bin" >> "$GITHUB_PATH"
+
       - name: Download CrossOver GPL source tarball
         run: curl -L -o crossover-sources.tar.gz "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
 
@@ -31,14 +38,14 @@ jobs:
       - name: Configure
         working-directory: sources/wine
         run: |
-          export PATH="/opt/homebrew/opt/bison/bin:$PATH"
-          ./configure --disable-tests 2>&1 | tee ../../configure.log | tail -100
+          export PATH="$HOME/llvm-mingw/bin:/opt/homebrew/opt/bison/bin:$PATH"
+          ./configure --disable-tests --enable-archs=x86_64 2>&1 | tee ../../configure.log | tail -150
 
       - name: Build
         working-directory: sources/wine
         run: |
-          export PATH="/opt/homebrew/opt/bison/bin:$PATH"
-          make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -200
+          export PATH="$HOME/llvm-mingw/bin:/opt/homebrew/opt/bison/bin:$PATH"
+          make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
         continue-on-error: true
 
       - name: Locate built wine binary
