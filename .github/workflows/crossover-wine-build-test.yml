@@ -86,17 +86,26 @@ jobs:
           WINEBIN="$PWD/sources/wine/wine"
           if [ ! -x "$WINEBIN" ]; then WINEBIN=$(find sources/wine -maxdepth 3 -name wine -perm -u+x | head -1); fi
           echo "Using wine binary: $WINEBIN"
+          file "$WINEBIN" || true
           export WINEPREFIX="$HOME/.wine-crossover-test"
           export WINEDEBUG=+seh
           REPO_ROOT="$PWD"
           cd "TypingMaster.app/Contents/Resources/typingmaster"
-          ("$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1 &)
+          "$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1 &
+          PID1=$!
           sleep "${{ github.event.inputs.run_seconds }}"
-          pkill -f "TypingMaster.exe" || true
+          echo "TypingMaster.exe still running: $(kill -0 $PID1 2>/dev/null && echo yes || echo no)" >> "$REPO_ROOT/main-app-crossover.log"
+          kill $PID1 2>/dev/null || true
+          wait $PID1 2>/dev/null
+          echo "exit status: $?" >> "$REPO_ROOT/main-app-crossover.log"
           sleep 2
-          ("$WINEBIN" unprot.exe > "$REPO_ROOT/backup-app-crossover.log" 2>&1 &)
+          "$WINEBIN" unprot.exe > "$REPO_ROOT/backup-app-crossover.log" 2>&1 &
+          PID2=$!
           sleep "${{ github.event.inputs.run_seconds }}"
-          pkill -f "unprot.exe" || true
+          echo "unprot.exe still running: $(kill -0 $PID2 2>/dev/null && echo yes || echo no)" >> "$REPO_ROOT/backup-app-crossover.log"
+          kill $PID2 2>/dev/null || true
+          wait $PID2 2>/dev/null
+          echo "exit status: $?" >> "$REPO_ROOT/backup-app-crossover.log"
           sleep 2
         continue-on-error: true
 
