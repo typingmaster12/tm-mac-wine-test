@@ -93,9 +93,11 @@ jobs:
           cd "TypingMaster.app/Contents/Resources/typingmaster"
           gtimeout -k 5 "${{ github.event.inputs.run_seconds }}" "$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1
           echo "exit status: $?" >> "$REPO_ROOT/main-app-crossover.log"
+          find "$WINEPREFIX/drive_c/users" -iname "*typingmaster*" -exec ls -la {} \; > "$REPO_ROOT/appdata-after-main.log" 2>&1 || true
           sleep 2
           gtimeout -k 5 "${{ github.event.inputs.run_seconds }}" "$WINEBIN" unprot.exe > "$REPO_ROOT/backup-app-crossover.log" 2>&1
           echo "exit status: $?" >> "$REPO_ROOT/backup-app-crossover.log"
+          find "$WINEPREFIX/drive_c/users" -iname "*typingmaster*" -exec ls -la {} \; > "$REPO_ROOT/appdata-after-backup.log" 2>&1 || true
           sleep 2
         continue-on-error: true
 
@@ -107,3 +109,5 @@ jobs:
           path: |
             main-app-crossover.log
             backup-app-crossover.log
+            appdata-after-main.log
+            appdata-after-backup.log
