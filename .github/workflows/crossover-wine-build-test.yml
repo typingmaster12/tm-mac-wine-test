@@ -19,7 +19,7 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          brew install bison pkg-config freetype gettext mingw-w64 molten-vk || true
+          brew install bison pkg-config freetype gettext mingw-w64 molten-vk coreutils || true
           echo "/opt/homebrew/opt/bison/bin" >> "$GITHUB_PATH"
 
       - name: Install llvm-mingw (needed for PE cross-compilation on aarch64 host)
@@ -91,20 +91,10 @@ jobs:
           export WINEDEBUG=+seh
           REPO_ROOT="$PWD"
           cd "TypingMaster.app/Contents/Resources/typingmaster"
-          "$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1 &
-          PID1=$!
-          sleep "${{ github.event.inputs.run_seconds }}"
-          echo "TypingMaster.exe still running: $(kill -0 $PID1 2>/dev/null && echo yes || echo no)" >> "$REPO_ROOT/main-app-crossover.log"
-          kill $PID1 2>/dev/null || true
-          wait $PID1 2>/dev/null
+          gtimeout -k 5 "${{ github.event.inputs.run_seconds }}" "$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1
           echo "exit status: $?" >> "$REPO_ROOT/main-app-crossover.log"
           sleep 2
-          "$WINEBIN" unprot.exe > "$REPO_ROOT/backup-app-crossover.log" 2>&1 &
-          PID2=$!
-          sleep "${{ github.event.inputs.run_seconds }}"
-          echo "unprot.exe still running: $(kill -0 $PID2 2>/dev/null && echo yes || echo no)" >> "$REPO_ROOT/backup-app-crossover.log"
-          kill $PID2 2>/dev/null || true
-          wait $PID2 2>/dev/null
+          gtimeout -k 5 "${{ github.event.inputs.run_seconds }}" "$WINEBIN" unprot.exe > "$REPO_ROOT/backup-app-crossover.log" 2>&1
           echo "exit status: $?" >> "$REPO_ROOT/backup-app-crossover.log"
           sleep 2
         continue-on-error: true
