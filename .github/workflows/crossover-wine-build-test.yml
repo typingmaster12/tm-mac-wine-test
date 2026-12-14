@@ -54,6 +54,11 @@ jobs:
       - name: Extract the wine subtree
         run: tar -xzf crossover-sources.tar.gz sources/wine
 
+      - name: Patch vulkan.c (MoltenVK isn't installed; SONAME_LIBVULKAN is otherwise left undefined)
+        run: |
+          { echo '#define SONAME_LIBVULKAN "libMoltenVK.dylib"'; cat sources/wine/dlls/win32u/vulkan.c; } > /tmp/vulkan.c.patched
+          mv /tmp/vulkan.c.patched sources/wine/dlls/win32u/vulkan.c
+
       - name: Configure (x86_64 host + i386/x86_64 WOW64 guest, run under Rosetta)
         working-directory: sources/wine
         run: |
@@ -64,6 +69,7 @@ jobs:
           export CC="arch -x86_64 clang -arch x86_64 -isysroot $SDKROOT -mmacosx-version-min=10.15"
           export CXX="arch -x86_64 clang++ -arch x86_64 -isysroot $SDKROOT -mmacosx-version-min=10.15"
           export LDFLAGS="-Wl,-force_load,$CLANG_RT"
+          set -o pipefail
           arch -x86_64 ./configure --disable-tests --enable-archs=i386,x86_64 2>&1 | tee ../../configure.log | tail -150
 
       - name: Build (x86_64, run under Rosetta)
@@ -73,6 +79,7 @@ jobs:
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
           CLANG_RT=$(find /Library/Developer/CommandLineTools/usr/lib/clang "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang" -name 'libclang_rt.osx.a' 2>/dev/null | head -1)
           export LDFLAGS="-Wl,-force_load,$CLANG_RT"
+          set -o pipefail
           arch -x86_64 make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
 
       - name: Upload build logs (always, even on failure)
