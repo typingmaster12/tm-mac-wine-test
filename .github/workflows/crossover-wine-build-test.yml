@@ -110,6 +110,15 @@ jobs:
           export WINEPREFIX="$HOME/.wine-crossover-test"
           export WINEDEBUG=+seh
           REPO_ROOT="$PWD"
+
+          log stream --style syslog --predicate 'eventMessage contains "wine" or eventMessage contains "Wine" or eventMessage contains "sandboxd" or eventMessage contains "ReportCrash" or eventMessage contains "XProtect" or eventMessage contains "amfid" or eventMessage contains "taskgated" or eventMessage contains "kernel"' > "$REPO_ROOT/unified-log-smoketest.log" 2>&1 &
+          LOGPID=$!
+          "$WINEBIN" --version > "$REPO_ROOT/smoketest-version.log" 2>&1
+          echo "smoketest exit status: $?" >> "$REPO_ROOT/smoketest-version.log"
+          sleep 3
+          kill "$LOGPID" 2>/dev/null || true
+          wait "$LOGPID" 2>/dev/null || true
+
           cd "TypingMaster.app/Contents/Resources/typingmaster"
           gtimeout -k 5 "${{ github.event.inputs.run_seconds }}" "$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1
           echo "exit status: $?" >> "$REPO_ROOT/main-app-crossover.log"
@@ -131,3 +140,5 @@ jobs:
             backup-app-crossover.log
             appdata-after-main.log
             appdata-after-backup.log
+            smoketest-version.log
+            unified-log-smoketest.log
