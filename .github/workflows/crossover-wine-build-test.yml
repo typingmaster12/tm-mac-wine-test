@@ -57,9 +57,25 @@ jobs:
           make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
         continue-on-error: true
 
-      - name: Ad-hoc codesign the built arm64 binaries
+      - name: Ad-hoc codesign the built arm64 binaries with the entitlements Wine's JIT needs
         run: |
-          find sources/wine -type f \( -name "*.so" -o -name "wine" -o -name "wine64" -o -name "wineserver" -o -perm -u+x \) -exec file {} \; 2>/dev/null | grep "Mach-O" | cut -d: -f1 | xargs -I{} codesign -s - -f {} 2>&1 | grep -v "replacing existing signature" || true
+          cat > /tmp/wine-entitlements.plist << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>com.apple.security.cs.allow-jit</key>
+              <true/>
+              <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+              <true/>
+              <key>com.apple.security.cs.disable-library-validation</key>
+              <true/>
+              <key>com.apple.security.get-task-allow</key>
+              <true/>
+          </dict>
+          </plist>
+          PLIST
+          find sources/wine -type f \( -name "*.so" -o -name "wine" -o -name "wine64" -o -name "wineserver" -o -perm -u+x \) -exec file {} \; 2>/dev/null | grep "Mach-O" | cut -d: -f1 | xargs -I{} codesign --entitlements /tmp/wine-entitlements.plist -s - -f {} 2>&1 | grep -v "replacing existing signature" || true
 
       - name: Locate built wine binary
         run: |
