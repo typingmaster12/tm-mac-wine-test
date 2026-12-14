@@ -120,6 +120,7 @@ jobs:
           mkdir -p "$APP/Contents/Resources/wine"
           cp -R "$HOME/wine-install/usr/local/bin" "$HOME/wine-install/usr/local/lib" "$HOME/wine-install/usr/local/share" "$HOME/wine-install/usr/local/extralibs" "$APP/Contents/Resources/wine/"
           cp -R "${{ github.workspace }}/app-resources/typingmaster" "$APP/Contents/Resources/typingmaster"
+          cp -R "${{ github.workspace }}/app-resources/Licenses" "$APP/Contents/Resources/Licenses"
           cp "${{ github.workspace }}/app-resources/TypingMaster-launcher.sh" "$APP/Contents/MacOS/TypingMaster"
           sed -i '' 's/LogPixels \/t REG_DWORD \/d [0-9]*/LogPixels \/t REG_DWORD \/d ${{ github.event.inputs.dpi }}/' "$APP/Contents/MacOS/TypingMaster"
           chmod +x "$APP/Contents/MacOS/TypingMaster"
