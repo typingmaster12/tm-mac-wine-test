@@ -17,12 +17,20 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 300
     steps:
-      - name: Install build dependencies
-        run: |
-          brew install bison pkg-config freetype gettext mingw-w64 molten-vk coreutils || true
-          echo "/opt/homebrew/opt/bison/bin" >> "$GITHUB_PATH"
+      - name: Install Rosetta 2 (runner is Apple Silicon; we build x86_64 like real CrossOver/Gcenx ports do)
+        run: softwareupdate --install-rosetta --agree-to-license
 
-      - name: Install llvm-mingw (needed for PE cross-compilation on aarch64 host)
+      - name: Install an x86_64 Homebrew under Rosetta at /usr/local
+        run: |
+          arch -x86_64 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+
+      - name: Install build dependencies (x86_64 bottles)
+        run: |
+          arch -x86_64 /usr/local/bin/brew install bison pkg-config freetype gettext mingw-w64 molten-vk coreutils || true
+          echo "/usr/local/opt/bison/bin" >> "$GITHUB_PATH"
+
+      - name: Install llvm-mingw (needed for PE cross-compilation)
         run: |
           curl -L -o llvm-mingw.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-macos-universal.tar.xz"
           mkdir -p "$HOME/llvm-mingw"
@@ -35,29 +43,27 @@ jobs:
       - name: Extract the wine and moltenvk subtrees
         run: |
           tar -xzf crossover-sources.tar.gz sources/wine sources/moltenvk
-          { echo '#define SONAME_LIBVULKAN "/opt/homebrew/lib/libMoltenVK.dylib"'; cat sources/wine/dlls/win32u/vulkan.c; } > /tmp/vulkan.c.patched && mv /tmp/vulkan.c.patched sources/wine/dlls/win32u/vulkan.c
-          python3 -c "p='sources/wine/dlls/winemac.drv/cocoa_window.m'; s=open(p).read(); old='CAMetalLayer *layer = [WineMetalLayer layer];   /* CW HACK 22435 */'; assert old in s; s=s.replace(old, '#if defined(__x86_64__)\n        ' + old + '\n#else\n        CAMetalLayer *layer = [CAMetalLayer layer];\n#endif'); open(p,'w').write(s)"
-          python3 -c "p='sources/wine/dlls/winemac.drv/event.c'; s=open(p).read(); old='	macdrv_client_surface_presented(event);'; assert old in s; s=s.replace(old, '#if defined(__x86_64__)\n' + old + '\n#endif'); open(p,'w').write(s)"
+          { echo '#define SONAME_LIBVULKAN "/usr/local/lib/libMoltenVK.dylib"'; cat sources/wine/dlls/win32u/vulkan.c; } > /tmp/vulkan.c.patched && mv /tmp/vulkan.c.patched sources/wine/dlls/win32u/vulkan.c
 
-      - name: Configure
+      - name: Configure (x86_64, run under Rosetta)
         working-directory: sources/wine
         run: |
-          export PATH="$HOME/llvm-mingw/bin:/opt/homebrew/opt/bison/bin:$PATH"
+          export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
-          export CC="clang -isysroot $SDKROOT"
-          export CXX="clang++ -isysroot $SDKROOT"
-          export CFLAGS="-isysroot $SDKROOT"
-          export LDFLAGS="-isysroot $SDKROOT"
-          ./configure --disable-tests 2>&1 | tee ../../configure.log | tail -150
+          export CC="clang -arch x86_64 -isysroot $SDKROOT"
+          export CXX="clang++ -arch x86_64 -isysroot $SDKROOT"
+          export CFLAGS="-arch x86_64 -isysroot $SDKROOT"
+          export LDFLAGS="-arch x86_64 -isysroot $SDKROOT"
+          arch -x86_64 ./configure --disable-tests 2>&1 | tee ../../configure.log | tail -150
 
-      - name: Build
+      - name: Build (x86_64, run under Rosetta)
         working-directory: sources/wine
         run: |
-          export PATH="$HOME/llvm-mingw/bin:/opt/homebrew/opt/bison/bin:$PATH"
-          make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
+          export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
+          arch -x86_64 make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
         continue-on-error: true
 
-      - name: Ad-hoc codesign the built arm64 binaries with the entitlements Wine's JIT needs
+      - name: Ad-hoc codesign the built x86_64 binaries with the entitlements Wine's JIT needs
         run: |
           cat > /tmp/wine-entitlements.plist << 'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
