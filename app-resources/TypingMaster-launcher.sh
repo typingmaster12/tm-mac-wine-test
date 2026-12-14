@@ -1,0 +1,38 @@
+#!/bin/bash
+APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+WINE_DIR="$APP_DIR/Contents/Resources/wine"
+WINEPREFIX="$HOME/Library/Application Support/TypingMaster/wineprefix"
+FIRST_RUN=0
+if [ ! -d "$WINEPREFIX" ]; then
+    FIRST_RUN=1
+fi
+mkdir -p "$WINEPREFIX"
+export WINEPREFIX
+export WINEDLLOVERRIDES="mscoree,mshtml=d"
+WINE_BIN="arch -x86_64 -e DYLD_FALLBACK_LIBRARY_PATH=$WINE_DIR/extralibs $WINE_DIR/bin/wine"
+
+DIALOG_PID=""
+if [ "$FIRST_RUN" = "1" ]; then
+    osascript -e 'display dialog "Setting up TypingMaster for first use. This may take a minute…" buttons {"OK"} default button 1 with icon note giving up after 60' >/dev/null 2>&1 &
+    DIALOG_PID=$!
+
+    $WINE_BIN reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d 120 /f >/dev/null 2>&1
+
+    COMPUTERNAME=$($WINE_BIN cmd /c echo %COMPUTERNAME% 2>/dev/null | tr -d '\r\n')
+    if [ -n "$COMPUTERNAME" ]; then
+        APPDATA_DIR="$WINEPREFIX/drive_c/users/$(whoami)/AppData/Roaming/TypingMaster11"
+        [ -d "$APPDATA_DIR" ] || APPDATA_DIR="$WINEPREFIX/drive_c/users/crossover/AppData/Roaming/TypingMaster11"
+        mkdir -p "$APPDATA_DIR"
+        WKS_FILE="$APPDATA_DIR/${COMPUTERNAME}.wk10"
+        if [ ! -f "$WKS_FILE" ]; then
+            echo "DpiAlertIsShown=1" > "$WKS_FILE"
+        fi
+    fi
+
+    if [ -n "$DIALOG_PID" ]; then
+        kill "$DIALOG_PID" 2>/dev/null
+    fi
+fi
+
+cd "$APP_DIR/Contents/Resources/typingmaster"
+exec $WINE_BIN TypingMaster.exe

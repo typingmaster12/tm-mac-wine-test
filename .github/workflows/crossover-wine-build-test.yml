@@ -1,22 +1,20 @@
-name: Build CrossOver-patched Wine from source and test TypingMaster
+name: Build CrossOver-patched Wine and package TypingMaster.app + DMG
 
 on:
   workflow_dispatch:
     inputs:
-      package_url:
-        description: "URL of the Mac beta zip (for the program files + test exes)"
+      dpi:
+        description: "Windows DPI value to bake into the first-run registry (96=100%, 120=125%, 144=150%)"
         required: false
-        default: "https://staging.typingmagic.com/TypingMaster-Mac-Beta3.zip"
-      run_seconds:
-        description: "Seconds to let each exe run before killing it"
-        required: false
-        default: "45"
+        default: "120"
 
 jobs:
-  build-and-test:
+  build-and-package:
     runs-on: macos-latest
     timeout-minutes: 300
     steps:
+      - uses: actions/checkout@v4
+
       - name: Install Rosetta 2 (runner is Apple Silicon; we build x86_64 like real CrossOver/Gcenx ports do)
         run: softwareupdate --install-rosetta --agree-to-license
 
@@ -25,12 +23,12 @@ jobs:
           arch -x86_64 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
           echo "/usr/local/bin" >> "$GITHUB_PATH"
 
-      - name: Install build dependencies (x86_64 bottles)
+      - name: Install build dependencies (x86_64)
         run: |
-          arch -x86_64 /usr/local/bin/brew install bison pkg-config freetype gettext mingw-w64 molten-vk coreutils || true
+          arch -x86_64 /usr/local/bin/brew install bison pkg-config freetype gettext coreutils
           echo "/usr/local/opt/bison/bin" >> "$GITHUB_PATH"
 
-      - name: Install llvm-mingw (needed for PE cross-compilation)
+      - name: Install llvm-mingw (needed for the WOW64/32-bit PE side)
         run: |
           curl -L -o llvm-mingw.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-macos-universal.tar.xz"
           mkdir -p "$HOME/llvm-mingw"
@@ -40,53 +38,29 @@ jobs:
       - name: Download CrossOver GPL source tarball
         run: curl -L -o crossover-sources.tar.gz "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz"
 
-      - name: Extract the wine and moltenvk subtrees
-        run: |
-          tar -xzf crossover-sources.tar.gz sources/wine sources/moltenvk
-          { echo '#define SONAME_LIBVULKAN "/usr/local/lib/libMoltenVK.dylib"'; cat sources/wine/dlls/win32u/vulkan.c; } > /tmp/vulkan.c.patched && mv /tmp/vulkan.c.patched sources/wine/dlls/win32u/vulkan.c
+      - name: Extract the wine subtree
+        run: tar -xzf crossover-sources.tar.gz sources/wine
 
-      - name: Configure (x86_64, run under Rosetta)
+      - name: Configure (x86_64 host + i386/x86_64 WOW64 guest, run under Rosetta)
         working-directory: sources/wine
         run: |
           export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
-          export CC="clang -arch x86_64 -isysroot $SDKROOT"
-          export CXX="clang++ -arch x86_64 -isysroot $SDKROOT"
-          export CFLAGS="-arch x86_64 -isysroot $SDKROOT"
-          export LDFLAGS="-arch x86_64 -isysroot $SDKROOT"
-          arch -x86_64 ./configure --disable-tests 2>&1 | tee ../../configure.log | tail -150
+          CLANG_RT=$(find /Library/Developer/CommandLineTools/usr/lib/clang "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang" -name 'libclang_rt.osx.a' 2>/dev/null | head -1)
+          echo "clang_rt=$CLANG_RT"
+          export CC="arch -x86_64 clang -arch x86_64 -isysroot $SDKROOT -mmacosx-version-min=10.15"
+          export CXX="arch -x86_64 clang++ -arch x86_64 -isysroot $SDKROOT -mmacosx-version-min=10.15"
+          export LDFLAGS="-Wl,-force_load,$CLANG_RT"
+          arch -x86_64 ./configure --disable-tests --enable-archs=i386,x86_64 2>&1 | tee ../../configure.log | tail -150
 
       - name: Build (x86_64, run under Rosetta)
         working-directory: sources/wine
         run: |
           export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
+          SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+          CLANG_RT=$(find /Library/Developer/CommandLineTools/usr/lib/clang "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang" -name 'libclang_rt.osx.a' 2>/dev/null | head -1)
+          export LDFLAGS="-Wl,-force_load,$CLANG_RT"
           arch -x86_64 make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
-        continue-on-error: true
-
-      - name: Ad-hoc codesign the built x86_64 binaries with the entitlements Wine's JIT needs
-        run: |
-          cat > /tmp/wine-entitlements.plist << 'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-              <key>com.apple.security.cs.allow-jit</key>
-              <true/>
-              <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-              <true/>
-              <key>com.apple.security.cs.disable-library-validation</key>
-              <true/>
-              <key>com.apple.security.get-task-allow</key>
-              <true/>
-          </dict>
-          </plist>
-          PLIST
-          find sources/wine -type f \( -name "*.so" -o -name "wine" -o -name "wine64" -o -name "wineserver" -o -perm -u+x \) -exec file {} \; 2>/dev/null | grep "Mach-O" | cut -d: -f1 | xargs -I{} codesign --entitlements /tmp/wine-entitlements.plist -s - -f {} 2>&1 | grep -v "replacing existing signature" || true
-
-      - name: Locate built wine binary
-        run: |
-          find sources/wine -maxdepth 3 -name "wine" -perm -u+x -type f 2>/dev/null
-          find sources/wine -maxdepth 3 -name "wine64" -perm -u+x -type f 2>/dev/null
 
       - name: Upload build logs (always, even on failure)
         if: always()
@@ -98,53 +72,102 @@ jobs:
             build.log
             sources/wine/config.log
 
-      - name: Download TypingMaster test package
-        if: success()
-        run: curl -L -o pkg.zip "${{ github.event.inputs.package_url }}"
-
-      - name: Unzip test package
-        if: success()
-        run: unzip -q pkg.zip
-
-      - name: Run both exes against the freshly built CrossOver wine
+      - name: make install-lib into a staging dir (produces bin/, lib/wine/*, share/wine/nls)
         if: success()
         run: |
-          WINEBIN="$PWD/sources/wine/wine"
-          if [ ! -x "$WINEBIN" ]; then WINEBIN=$(find sources/wine -maxdepth 3 -name wine -perm -u+x | head -1); fi
-          echo "Using wine binary: $WINEBIN"
-          file "$WINEBIN" || true
-          export WINEPREFIX="$HOME/.wine-crossover-test"
-          export WINEDEBUG=+seh
-          REPO_ROOT="$PWD"
+          export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
+          rm -rf "$HOME/wine-install"
+          mkdir -p "$HOME/wine-install"
+          arch -x86_64 make -C sources/wine install-lib DESTDIR="$HOME/wine-install"
 
-          log stream --style syslog --predicate 'eventMessage contains "wine" or eventMessage contains "Wine" or eventMessage contains "sandboxd" or eventMessage contains "ReportCrash" or eventMessage contains "XProtect" or eventMessage contains "amfid" or eventMessage contains "taskgated" or eventMessage contains "kernel"' > "$REPO_ROOT/unified-log-smoketest.log" 2>&1 &
-          LOGPID=$!
-          "$WINEBIN" --version > "$REPO_ROOT/smoketest-version.log" 2>&1
-          echo "smoketest exit status: $?" >> "$REPO_ROOT/smoketest-version.log"
-          sleep 3
-          kill "$LOGPID" 2>/dev/null || true
-          wait "$LOGPID" 2>/dev/null || true
+      - name: Bundle freetype and its dependency chain as self-contained dylibs
+        if: success()
+        run: |
+          EXTRALIBS="$HOME/wine-install/usr/local/extralibs"
+          mkdir -p "$EXTRALIBS"
+          cp /usr/local/opt/freetype/lib/libfreetype.6.dylib \
+             /usr/local/opt/libpng/lib/libpng16.16.dylib \
+             /usr/local/opt/brotli/lib/libbrotlidec.1.dylib \
+             /usr/local/lib/libbrotlicommon.1.dylib \
+             "$EXTRALIBS/"
+          cd "$EXTRALIBS"
+          chmod u+w *.dylib
+          for f in *.dylib; do install_name_tool -id "@loader_path/$f" "$f"; done
+          install_name_tool -change /usr/local/opt/libpng/lib/libpng16.16.dylib @loader_path/libpng16.16.dylib libfreetype.6.dylib
+          install_name_tool -change /usr/local/opt/brotli/lib/libbrotlidec.1.dylib @loader_path/libbrotlidec.1.dylib libfreetype.6.dylib
+          install_name_tool -change @rpath/libbrotlicommon.1.dylib @loader_path/libbrotlicommon.1.dylib libbrotlidec.1.dylib
+          codesign --force -s - *.dylib
 
-          cd "TypingMaster.app/Contents/Resources/typingmaster"
-          gtimeout -k 5 "${{ github.event.inputs.run_seconds }}" "$WINEBIN" TypingMaster.exe > "$REPO_ROOT/main-app-crossover.log" 2>&1
-          echo "exit status: $?" >> "$REPO_ROOT/main-app-crossover.log"
-          find "$WINEPREFIX/drive_c/users" -iname "*typingmaster*" -exec ls -la {} \; > "$REPO_ROOT/appdata-after-main.log" 2>&1 || true
-          sleep 2
-          gtimeout -k 5 "${{ github.event.inputs.run_seconds }}" "$WINEBIN" unprot.exe > "$REPO_ROOT/backup-app-crossover.log" 2>&1
-          echo "exit status: $?" >> "$REPO_ROOT/backup-app-crossover.log"
-          find "$WINEPREFIX/drive_c/users" -iname "*typingmaster*" -exec ls -la {} \; > "$REPO_ROOT/appdata-after-backup.log" 2>&1 || true
-          sleep 2
-        continue-on-error: true
+      - name: Assemble TypingMaster.app bundle
+        if: success()
+        run: |
+          APP="$HOME/TypingMaster.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          mkdir -p "$APP/Contents/Resources/wine"
+          cp -R "$HOME/wine-install/usr/local/bin" "$HOME/wine-install/usr/local/lib" "$HOME/wine-install/usr/local/share" "$HOME/wine-install/usr/local/extralibs" "$APP/Contents/Resources/wine/"
+          cp -R "${{ github.workspace }}/app-resources/typingmaster" "$APP/Contents/Resources/typingmaster"
+          cp "${{ github.workspace }}/app-resources/TypingMaster-launcher.sh" "$APP/Contents/MacOS/TypingMaster"
+          sed -i '' 's/LogPixels \/t REG_DWORD \/d [0-9]*/LogPixels \/t REG_DWORD \/d ${{ github.event.inputs.dpi }}/' "$APP/Contents/MacOS/TypingMaster"
+          chmod +x "$APP/Contents/MacOS/TypingMaster"
 
-      - name: Upload test run logs
-        if: always()
+          cat > "$APP/Contents/Info.plist" << PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleName</key><string>TypingMaster</string>
+              <key>CFBundleDisplayName</key><string>TypingMaster (Beta)</string>
+              <key>CFBundleIdentifier</key><string>com.typingmaster.MacBeta</string>
+              <key>CFBundleVersion</key><string>1.0</string>
+              <key>CFBundleShortVersionString</key><string>1.0</string>
+              <key>CFBundlePackageType</key><string>APPL</string>
+              <key>CFBundleExecutable</key><string>TypingMaster</string>
+              <key>CFBundleIconFile</key><string>TypingMaster.icns</string>
+              <key>LSMinimumSystemVersion</key><string>10.15</string>
+              <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          echo -n "APPL????" > "$APP/Contents/PkgInfo"
+
+      - name: Generate app icon from source logo
+        if: success()
+        run: |
+          APP="$HOME/TypingMaster.app"
+          ICONSET="$HOME/tm-icon.iconset"
+          rm -rf "$ICONSET"; mkdir -p "$ICONSET"
+          SRC="${{ github.workspace }}/assets/icon-source.png"
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz "$SRC" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+            sips -z $((sz*2)) $((sz*2)) "$SRC" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/TypingMaster.icns"
+
+      - name: Strip debug symbols from the macOS-side .so files (size)
+        if: success()
+        run: |
+          find "$HOME/TypingMaster.app/Contents/Resources/wine/lib" -name '*.so' -exec strip -x {} \; 2>/dev/null || true
+
+      - name: Smoke test the built wine binary
+        if: success()
+        run: |
+          arch -x86_64 -e DYLD_FALLBACK_LIBRARY_PATH="$HOME/TypingMaster.app/Contents/Resources/wine/extralibs" \
+            "$HOME/TypingMaster.app/Contents/Resources/wine/bin/wine" --version
+
+      - name: Build the DMG installer
+        if: success()
+        run: |
+          STAGING="$HOME/dmg-staging"
+          rm -rf "$STAGING"; mkdir -p "$STAGING"
+          cp -R "$HOME/TypingMaster.app" "$STAGING/"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "TypingMaster" -srcfolder "$STAGING" -ov -format UDBZ "$HOME/TypingMaster-Mac-Beta.dmg"
+          cp "$HOME/TypingMaster-Mac-Beta.dmg" "${{ github.workspace }}/TypingMaster-Mac-Beta.dmg"
+
+      - name: Upload DMG artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: crossover-test-logs
-          path: |
-            main-app-crossover.log
-            backup-app-crossover.log
-            appdata-after-main.log
-            appdata-after-backup.log
-            smoketest-version.log
-            unified-log-smoketest.log
+          name: TypingMaster-Mac-Beta-dmg
+          path: TypingMaster-Mac-Beta.dmg
