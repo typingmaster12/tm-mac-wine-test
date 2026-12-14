@@ -18,15 +18,28 @@ jobs:
       - name: Install Rosetta 2 (runner is Apple Silicon; we build x86_64 like real CrossOver/Gcenx ports do)
         run: softwareupdate --install-rosetta --agree-to-license
 
-      - name: Install an x86_64 Homebrew under Rosetta at /usr/local
+      - name: Install an x86_64 Homebrew under Rosetta
         run: |
-          arch -x86_64 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/null
-          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          # GitHub's Apple Silicon runners ship a pre-installed Intel/Rosetta Homebrew
+          # at /usr/local for exactly this use case. Use it if present; the official
+          # installer script refuses to (re)install there under arch -x86_64 (it
+          # reports "only supported on Apple Silicon processors"), so fall back to a
+          # plain git-clone custom prefix (same trick used on the real test Mac) only
+          # if /usr/local/bin/brew isn't already there.
+          if arch -x86_64 /usr/local/bin/brew --version >/dev/null 2>&1; then
+            echo "Using pre-installed Rosetta Homebrew at /usr/local"
+            echo "HOMEBREW_X86=/usr/local" >> "$GITHUB_ENV"
+          else
+            echo "No pre-installed Rosetta Homebrew found; cloning a custom x86_64 prefix"
+            git clone --depth=1 https://github.com/Homebrew/brew "$HOME/homebrew-x86"
+            echo "HOMEBREW_X86=$HOME/homebrew-x86" >> "$GITHUB_ENV"
+          fi
 
       - name: Install build dependencies (x86_64)
         run: |
-          arch -x86_64 /usr/local/bin/brew install bison pkg-config freetype gettext coreutils
-          echo "/usr/local/opt/bison/bin" >> "$GITHUB_PATH"
+          arch -x86_64 "$HOMEBREW_X86/bin/brew" install bison pkg-config freetype gettext coreutils
+          echo "$HOMEBREW_X86/bin" >> "$GITHUB_PATH"
+          echo "$HOMEBREW_X86/opt/bison/bin" >> "$GITHUB_PATH"
 
       - name: Install llvm-mingw (needed for the WOW64/32-bit PE side)
         run: |
@@ -44,7 +57,7 @@ jobs:
       - name: Configure (x86_64 host + i386/x86_64 WOW64 guest, run under Rosetta)
         working-directory: sources/wine
         run: |
-          export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
+          export PATH="$HOME/llvm-mingw/bin:$HOMEBREW_X86/opt/bison/bin:$HOMEBREW_X86/bin:$PATH"
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
           CLANG_RT=$(find /Library/Developer/CommandLineTools/usr/lib/clang "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang" -name 'libclang_rt.osx.a' 2>/dev/null | head -1)
           echo "clang_rt=$CLANG_RT"
@@ -56,7 +69,7 @@ jobs:
       - name: Build (x86_64, run under Rosetta)
         working-directory: sources/wine
         run: |
-          export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
+          export PATH="$HOME/llvm-mingw/bin:$HOMEBREW_X86/opt/bison/bin:$HOMEBREW_X86/bin:$PATH"
           SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
           CLANG_RT=$(find /Library/Developer/CommandLineTools/usr/lib/clang "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang" -name 'libclang_rt.osx.a' 2>/dev/null | head -1)
           export LDFLAGS="-Wl,-force_load,$CLANG_RT"
@@ -75,7 +88,7 @@ jobs:
       - name: make install-lib into a staging dir (produces bin/, lib/wine/*, share/wine/nls)
         if: success()
         run: |
-          export PATH="$HOME/llvm-mingw/bin:/usr/local/opt/bison/bin:/usr/local/bin:$PATH"
+          export PATH="$HOME/llvm-mingw/bin:$HOMEBREW_X86/opt/bison/bin:$HOMEBREW_X86/bin:$PATH"
           rm -rf "$HOME/wine-install"
           mkdir -p "$HOME/wine-install"
           arch -x86_64 make -C sources/wine install-lib DESTDIR="$HOME/wine-install"
@@ -85,16 +98,16 @@ jobs:
         run: |
           EXTRALIBS="$HOME/wine-install/usr/local/extralibs"
           mkdir -p "$EXTRALIBS"
-          cp /usr/local/opt/freetype/lib/libfreetype.6.dylib \
-             /usr/local/opt/libpng/lib/libpng16.16.dylib \
-             /usr/local/opt/brotli/lib/libbrotlidec.1.dylib \
-             /usr/local/lib/libbrotlicommon.1.dylib \
+          cp "$HOMEBREW_X86/opt/freetype/lib/libfreetype.6.dylib" \
+             "$HOMEBREW_X86/opt/libpng/lib/libpng16.16.dylib" \
+             "$HOMEBREW_X86/opt/brotli/lib/libbrotlidec.1.dylib" \
+             "$HOMEBREW_X86/lib/libbrotlicommon.1.dylib" \
              "$EXTRALIBS/"
           cd "$EXTRALIBS"
           chmod u+w *.dylib
           for f in *.dylib; do install_name_tool -id "@loader_path/$f" "$f"; done
-          install_name_tool -change /usr/local/opt/libpng/lib/libpng16.16.dylib @loader_path/libpng16.16.dylib libfreetype.6.dylib
-          install_name_tool -change /usr/local/opt/brotli/lib/libbrotlidec.1.dylib @loader_path/libbrotlidec.1.dylib libfreetype.6.dylib
+          install_name_tool -change "$HOMEBREW_X86/opt/libpng/lib/libpng16.16.dylib" @loader_path/libpng16.16.dylib libfreetype.6.dylib
+          install_name_tool -change "$HOMEBREW_X86/opt/brotli/lib/libbrotlidec.1.dylib" @loader_path/libbrotlidec.1.dylib libfreetype.6.dylib
           install_name_tool -change @rpath/libbrotlicommon.1.dylib @loader_path/libbrotlicommon.1.dylib libbrotlidec.1.dylib
           codesign --force -s - *.dylib
 
