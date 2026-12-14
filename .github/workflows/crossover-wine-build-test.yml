@@ -57,6 +57,10 @@ jobs:
           make -j$(sysctl -n hw.ncpu) 2>&1 | tee ../../build.log | tail -300
         continue-on-error: true
 
+      - name: Ad-hoc codesign the built arm64 binaries
+        run: |
+          find sources/wine -type f \( -name "*.so" -o -name "wine" -o -name "wine64" -o -name "wineserver" -o -perm -u+x \) -exec file {} \; 2>/dev/null | grep "Mach-O" | cut -d: -f1 | xargs -I{} codesign -s - -f {} 2>&1 | grep -v "replacing existing signature" || true
+
       - name: Locate built wine binary
         run: |
           find sources/wine -maxdepth 3 -name "wine" -perm -u+x -type f 2>/dev/null
