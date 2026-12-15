@@ -5,7 +5,7 @@
 import AppKit
 
 let width = 600
-let height = 450
+let height = 550
 let iconY = 190          // vertical center of the icon row (create-dmg Y, measured from top)
 let appX = 150
 let appsX = 450
@@ -51,7 +51,7 @@ let attrs: [NSAttributedString.Key: Any] = [
     .foregroundColor: NSColor(calibratedWhite: 0.25, alpha: 1.0),
     .paragraphStyle: paragraph
 ]
-let textY = flip(290)
+let textY = flip(390) // 100px more whitespace above the text than before
 let textRect = NSRect(x: 0, y: textY - 10, width: CGFloat(width), height: 24)
 (text as NSString).draw(in: textRect, withAttributes: attrs)
 
