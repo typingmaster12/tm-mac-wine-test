@@ -13,7 +13,11 @@ WINE_BIN="arch -x86_64 -e DYLD_FALLBACK_LIBRARY_PATH=$WINE_DIR/extralibs $WINE_D
 
 DIALOG_PID=""
 if [ "$FIRST_RUN" = "1" ]; then
-    osascript -e 'display dialog "Setting up TypingMaster for first use. This may take a minute…" buttons {"OK"} default button 1 with icon note giving up after 60' >/dev/null 2>&1 &
+    # No "giving up after" timeout: the actual wineboot/prefix bootstrap can
+    # take several minutes on first run, and a fixed timeout shorter than
+    # that let the dialog silently vanish mid-wait with no feedback. We
+    # explicitly kill this process ourselves once setup is actually done.
+    osascript -e 'display dialog "Setting up TypingMaster for first use. This may take a few minutes…" buttons {"OK"} default button 1 with icon note' >/dev/null 2>&1 &
     DIALOG_PID=$!
 
     $WINE_BIN reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d 120 /f >/dev/null 2>&1
