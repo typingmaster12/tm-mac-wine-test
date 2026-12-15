@@ -245,7 +245,7 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
           security find-identity -v -p codesigning "$KEYCHAIN"
 
-      - name: Sign every Mach-O binary in the app bundle (not --deep: known to silently miss/mis-sign nested binaries)
+      - name: "Sign every Mach-O binary in the app bundle (not --deep: known to silently miss/mis-sign nested binaries)"
         if: success()
         run: |
           IDENTITY="Developer ID Application: Cloud Kayak Labs Oy (7FRC843U33)"
