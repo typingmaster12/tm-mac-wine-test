@@ -231,6 +231,53 @@ jobs:
           arch -x86_64 -e DYLD_FALLBACK_LIBRARY_PATH="$HOME/TypingMaster.app/Contents/Resources/wine/extralibs" \
             "$HOME/TypingMaster.app/Contents/Resources/wine/bin/wine" --version
 
+      - name: Import Developer ID certificate into a temporary keychain
+        if: success()
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "${{ secrets.KEYCHAIN_PASSWORD }}" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "${{ secrets.KEYCHAIN_PASSWORD }}" "$KEYCHAIN"
+          echo "${{ secrets.MACOS_CERT_P12_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "${{ secrets.MACOS_CERT_PASSWORD }}" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "${{ secrets.KEYCHAIN_PASSWORD }}" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Sign every Mach-O binary in the app bundle (not --deep: known to silently miss/mis-sign nested binaries)
+        if: success()
+        run: |
+          IDENTITY="Developer ID Application: Cloud Kayak Labs Oy (7FRC843U33)"
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          APP="$HOME/TypingMaster.app"
+          cat > "$RUNNER_TEMP/entitlements.plist" << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>com.apple.security.cs.allow-jit</key><true/>
+              <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+              <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+              <key>com.apple.security.cs.disable-library-validation</key><true/>
+              <key>com.apple.security.cs.disable-executable-page-protection</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          find "$APP" -type f | while read -r f; do
+            if file "$f" | grep -q "Mach-O"; then
+              codesign --force --options runtime --timestamp \
+                --entitlements "$RUNNER_TEMP/entitlements.plist" \
+                --keychain "$KEYCHAIN" \
+                --sign "$IDENTITY" "$f"
+            fi
+          done
+          codesign --force --options runtime --timestamp \
+            --entitlements "$RUNNER_TEMP/entitlements.plist" \
+            --keychain "$KEYCHAIN" \
+            --sign "$IDENTITY" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
       - name: Build the DMG installer
         if: success()
         run: |
@@ -239,7 +286,78 @@ jobs:
           cp -R "$HOME/TypingMaster.app" "$STAGING/"
           ln -s /Applications "$STAGING/Applications"
           hdiutil create -volname "TypingMaster" -srcfolder "$STAGING" -ov -format UDBZ "$HOME/TypingMaster-Mac-Beta.dmg"
-          cp "$HOME/TypingMaster-Mac-Beta.dmg" "${{ github.workspace }}/TypingMaster-Mac-Beta.dmg"
+
+      - name: Re-check every binary inside the built DMG and re-sign any that lost their signature during packaging
+        if: success()
+        run: |
+          # hdiutil/create-dmg-style packaging has repeatedly been observed (on a
+          # separate manual build) to silently strip the code signature from a
+          # handful of random nested binaries during its internal copy - a
+          # reproducible but non-deterministic bug, not something tied to one
+          # specific file. So re-verify every Mach-O binary post-packaging rather
+          # than trusting the pre-packaging signature survived untouched.
+          IDENTITY="Developer ID Application: Cloud Kayak Labs Oy (7FRC843U33)"
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          DMG="$HOME/TypingMaster-Mac-Beta.dmg"
+          rm -f "$HOME/TypingMaster-Mac-Beta-rw.dmg"
+          hdiutil convert "$DMG" -format UDRW -o "$HOME/TypingMaster-Mac-Beta-rw.dmg"
+          MNT="$RUNNER_TEMP/mnt-fix"
+          mkdir -p "$MNT"
+          hdiutil attach "$HOME/TypingMaster-Mac-Beta-rw.dmg" -nobrowse -mountpoint "$MNT"
+          APP="$MNT/TypingMaster.app"
+          find "$APP" -type f | while read -r f; do
+            if file "$f" | grep -q "Mach-O"; then
+              if ! codesign -dv "$f" 2>&1 | grep -q "flags=0x10000(runtime)"; then
+                echo "FIXING: $f"
+                codesign --force --options runtime --timestamp \
+                  --entitlements "$RUNNER_TEMP/entitlements.plist" \
+                  --keychain "$KEYCHAIN" \
+                  --sign "$IDENTITY" "$f"
+              fi
+            fi
+          done
+          codesign --force --options runtime --timestamp \
+            --entitlements "$RUNNER_TEMP/entitlements.plist" \
+            --keychain "$KEYCHAIN" \
+            --sign "$IDENTITY" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          hdiutil detach "$MNT"
+          rm -f "$DMG"
+          hdiutil convert "$HOME/TypingMaster-Mac-Beta-rw.dmg" -format UDZO -o "$DMG"
+          rm -f "$HOME/TypingMaster-Mac-Beta-rw.dmg"
+
+      - name: Notarize and staple the DMG
+        if: success()
+        run: |
+          DMG="$HOME/TypingMaster-Mac-Beta.dmg"
+          echo "${{ secrets.APPLE_API_KEY_P8_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          SUBMIT_OUTPUT=$(xcrun notarytool submit "$DMG" \
+            --key "$RUNNER_TEMP/AuthKey.p8" \
+            --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
+            --issuer "${{ secrets.APPLE_API_ISSUER_ID }}" \
+            --wait 2>&1)
+          echo "$SUBMIT_OUTPUT"
+          SUBMISSION_ID=$(echo "$SUBMIT_OUTPUT" | grep -m1 "id:" | awk '{print $2}')
+          STATUS=$(echo "$SUBMIT_OUTPUT" | grep -m1 "status:" | awk '{print $2}')
+          if [ "$STATUS" != "Accepted" ]; then
+            echo "=== NOT accepted - fetching detailed log ==="
+            xcrun notarytool log "$SUBMISSION_ID" \
+              --key "$RUNNER_TEMP/AuthKey.p8" \
+              --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
+              --issuer "${{ secrets.APPLE_API_ISSUER_ID }}" \
+              "$RUNNER_TEMP/notary-log.json"
+            cat "$RUNNER_TEMP/notary-log.json"
+            rm -f "$RUNNER_TEMP/AuthKey.p8"
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
+          xcrun stapler staple "$DMG"
+          cp "$DMG" "${{ github.workspace }}/TypingMaster-Mac-Beta.dmg"
+
+      - name: Clean up the temporary signing keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
 
       - name: Upload DMG artifact
         if: success()

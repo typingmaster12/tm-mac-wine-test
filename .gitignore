@@ -4,3 +4,4 @@
 *.certSigningRequest
 *.p12
 *.p8
+*-base64.txt
