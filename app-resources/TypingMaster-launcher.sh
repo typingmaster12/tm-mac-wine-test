@@ -2,12 +2,22 @@
 APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 WINE_DIR="$APP_DIR/Contents/Resources/wine"
 WINEPREFIX="$HOME/Library/Application Support/TypingMaster/wineprefix"
+INSTALL_DIR="$WINEPREFIX/drive_c/Program Files/TypingMaster"
 FIRST_RUN=0
 if [ ! -d "$WINEPREFIX" ]; then
     FIRST_RUN=1
 fi
 mkdir -p "$WINEPREFIX"
 export WINEPREFIX
+
+# Run from a writable copy inside the Wine prefix, never in place inside the
+# app bundle: the bundle must stay untouched for code signing/notarization
+# to keep validating it at launch, and a copy here is always writable and
+# private per macOS user account regardless of how /Applications got set up.
+if [ ! -f "$INSTALL_DIR/TypingMaster.exe" ]; then
+    mkdir -p "$INSTALL_DIR"
+    cp -R "$APP_DIR/Contents/Resources/typingmaster/." "$INSTALL_DIR/"
+fi
 export WINEDLLOVERRIDES="mscoree,mshtml=d"
 WINE_BIN="arch -x86_64 -e DYLD_FALLBACK_LIBRARY_PATH=$WINE_DIR/extralibs $WINE_DIR/bin/wine"
 
@@ -38,5 +48,5 @@ if [ "$FIRST_RUN" = "1" ]; then
     fi
 fi
 
-cd "$APP_DIR/Contents/Resources/typingmaster"
+cd "$INSTALL_DIR"
 exec $WINE_BIN TypingMaster.exe
