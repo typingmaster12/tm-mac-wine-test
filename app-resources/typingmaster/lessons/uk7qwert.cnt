@@ -83,12 +83,7 @@ begin chapter
     EVENT_AZERTY=KEY2;3;file:uk7qwert01044key2.txt;0;0;0;0;0;0;0;40;75;175;125;4
  end exercise
 
- begin exercise
-   type=Tip: Typing tests (Online)
-   duration=0
-    EVENT=HTMLMESSAGE;0;http://www.TypingMaster.com/typing-tutor/11/event1.htm;Take a pre-test!;0;left;0;0;0;0;0;0;0;0;0
- end exercise
-
+ 
  begin exercise
    type=Word drill
    duration=3
@@ -161,12 +156,7 @@ begin chapter
     EVENT=SENTENCE2;3;file:uk7qwert02041sentence2.txt;0;0;0;0;0;0;0;40;75;175;125;3
  end exercise
 
- begin exercise
-   type=Tip: Typing Meter
-   duration=0
-    EVENT=HTMLMESSAGE;0;msg_eng_uk7qwert_2_3_1.htm;Trying Out Typing Meter;0;left;0;0;0;0;0;0;0;0;0
- end exercise
-
+ 
  begin exercise
    type=Paragraph drill
    duration=3
@@ -691,12 +681,7 @@ begin chapter
     EVENT=PARAGRAPH2;3;file:uk7qwert012041paragraph2.txt;0;0;0;0;0;0;3.4;3.4;3.4;3.4;3.4;4
  end exercise
 
- begin exercise
-   type=Tip: Typing tests
-   duration=0
-    EVENT=HTMLMESSAGE;0;http://www.TypingMaster.com/typing-tutor/11/event11.htm;Take a Typing Test;0;left;0;0;0;0;0;0;0;0;0
- end exercise
-
+ 
  begin exercise
    type=Text drill
    duration=3
@@ -706,8 +691,7 @@ begin chapter
  begin exercise
    type=Completed - what next?
    duration=2
-    EVENT=HTMLMESSAGE;2;msg_eng_uk7qwert_12_1_1.htm;Taking Your Skills into Action;0;left;0;0;0;0;0;0;0;0
-    EVENT=HTMLMESSAGE;0;http://www.typingmaster.com/typing-tutor/11/event12.htm;Tips and Tricks;0;left;0;0;0;0;0;0;0;0
+    EVENT=HTMLMESSAGE;2;msg_eng_uk7qwert_12_1_1.htm;Taking Your Skills into Action;0;left;0;0;0;0;0;0;0;0    
     EVENT=HTMLMESSAGE;0;msg_eng_uk7qwert_12_1_3.htm;Additional Courses;0;left;0;0;0;0;0;0;0;0
  end exercise
 
