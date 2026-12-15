@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
-rm -f ~/TypingMaster-Mac-Beta-polished.dmg
-rm -f ~/rw.*.TypingMaster-Mac-Beta-polished.dmg
+rm -f ~/TypingMaster-Mac-Beta.dmg
+rm -f ~/rw.*.TypingMaster-Mac-Beta.dmg
 cd ~
 export PATH="/opt/homebrew/bin:$PATH"
 create-dmg \
@@ -14,8 +14,8 @@ create-dmg \
   --hide-extension "TypingMaster.app" \
   --app-drop-link 450 200 \
   --no-internet-enable \
-  "TypingMaster-Mac-Beta-polished.dmg" \
+  "TypingMaster-Mac-Beta.dmg" \
   "TypingMaster.app"
 echo
 echo "=== DONE ==="
-ls -la ~/TypingMaster-Mac-Beta-polished.dmg
+ls -la ~/TypingMaster-Mac-Beta.dmg
