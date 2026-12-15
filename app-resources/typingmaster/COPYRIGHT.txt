@@ -1,0 +1,14 @@
+TypingMaster — Copyright Notice
+================================
+
+All files in this directory (the TypingMaster program and its resources,
+including TypingMaster.exe) are proprietary software.
+
+Copyright (c) Cloud Kayak Labs, Inc. All rights reserved.
+
+These files are included in this repository solely as a build input for
+packaging the TypingMaster macOS beta. No license is granted to use, copy,
+modify, distribute, or create derivative works from these files. This notice
+does not apply to Wine or any other open-source component used elsewhere in
+this repository; see the repository's top-level README.md and the
+app-resources/Licenses/ directory for those licenses.

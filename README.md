@@ -19,6 +19,6 @@ This repository builds and packages the macOS beta of [TypingMaster](https://www
 
 Full license texts and copyright notices for all of the above are in [`app-resources/Licenses/`](app-resources/Licenses/) and are copied into every built `TypingMaster.app` at `Contents/Resources/Licenses/`.
 
-**TypingMaster itself** (the Windows program files under `app-resources/typingmaster/`, including `TypingMaster.exe`) is proprietary software, © Now Oy. It is included here only as a build input for packaging; no rights to it are granted by this repository's license status for the build tooling.
+**TypingMaster itself** (the Windows program files under `app-resources/typingmaster/`, including `TypingMaster.exe`) is proprietary software, © Cloud Kayak Labs, Inc. All rights reserved. It is included here only as a build input for packaging; no rights to it are granted by this repository's license status for the build tooling. See [`app-resources/typingmaster/COPYRIGHT.txt`](app-resources/typingmaster/COPYRIGHT.txt) for the full notice.
 
 The build scripts, workflow, launcher, and packaging code we wrote ourselves in this repo (everything other than Wine itself and the TypingMaster program files) are provided as-is for transparency into how this beta is built; please contact us before reusing them for another product.
