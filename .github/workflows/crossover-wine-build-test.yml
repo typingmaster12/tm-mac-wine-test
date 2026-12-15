@@ -101,7 +101,17 @@ jobs:
 
       - name: Patch vulkan.c (MoltenVK isn't installed; SONAME_LIBVULKAN is otherwise left undefined)
         run: |
-          { echo '#define SONAME_LIBVULKAN "libMoltenVK.dylib"'; cat sources/wine/dlls/win32u/vulkan.c; } > /tmp/vulkan.c.patched
+          {
+            echo '/* Modified by TypingMaster (Cloud Kayak Labs, Inc.), 2026-12-11:'
+            echo ' * added the line below to define SONAME_LIBVULKAN, which configure'
+            echo ' * otherwise leaves undefined when cross-targeting x86_64 against'
+            echo ' * Homebrews arm64-only MoltenVK bottle. Build-configuration only,'
+            echo ' * no functional/algorithmic change. See'
+            echo ' * https://github.com/typingmaster12/tm-mac-wine-test for the full'
+            echo ' * build scripts and modification history. */'
+            echo '#define SONAME_LIBVULKAN "libMoltenVK.dylib"'
+            cat sources/wine/dlls/win32u/vulkan.c
+          } > /tmp/vulkan.c.patched
           mv /tmp/vulkan.c.patched sources/wine/dlls/win32u/vulkan.c
 
       - name: Configure (x86_64 host + i386/x86_64 WOW64 guest, run under Rosetta)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Manual parallel build on the Macly Mac, mirroring the GitHub Actions workflow
+# Manual parallel build on a dedicated test Mac, mirroring the GitHub Actions workflow
 # (crossover-wine-build-test.yml) as of commit 5e18111, run directly via SSH
 # instead of CI so we can compare timing/behavior side-by-side with the CI run.
 set -x
