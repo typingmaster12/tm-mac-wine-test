@@ -37,7 +37,19 @@ jobs:
 
       - name: Install build dependencies (x86_64)
         run: |
-          arch -x86_64 "$HOMEBREW_X86/bin/brew" install bison pkg-config freetype gettext coreutils
+          # coreutils isn't actually needed by anything downstream; dropped to cut
+          # build time. Retry a few times: Homebrew's lock-dir creation is known to
+          # race/fail intermittently (Errno::EEXIST on var/homebrew/locks) with no
+          # real build problem, and that's wasted whole multi-hour runs before.
+          for attempt in 1 2 3; do
+            if arch -x86_64 "$HOMEBREW_X86/bin/brew" install bison pkg-config freetype gettext; then
+              exit 0
+            fi
+            echo "brew install attempt $attempt failed, retrying..."
+            rm -rf "$HOMEBREW_X86/var/homebrew/locks"
+            sleep 10
+          done
+          exit 1
           echo "$HOMEBREW_X86/bin" >> "$GITHUB_PATH"
           echo "$HOMEBREW_X86/opt/bison/bin" >> "$GITHUB_PATH"
 
