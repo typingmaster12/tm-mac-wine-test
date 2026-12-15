@@ -1,0 +1,8 @@
+# app-resources/typingmaster contains the proprietary TypingMaster program's
+# data/resource files (lesson files, binaries, etc). These are NOT plain text
+# in the sense git assumes - many use CRLF line endings as part of their
+# actual file format and must be preserved byte-for-byte on every platform.
+# Without this, core.autocrlf silently corrupts them (CRLF -> LF) when
+# committed from Windows, which only surfaces when checked out on
+# Linux/macOS (e.g. GitHub Actions), not on another Windows machine.
+app-resources/typingmaster/** -text
