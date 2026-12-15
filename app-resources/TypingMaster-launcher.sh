@@ -32,6 +32,13 @@ if [ "$FIRST_RUN" = "1" ]; then
 
     $WINE_BIN reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d 120 /f >/dev/null 2>&1
 
+    # Segoe UI doesn't exist on macOS; substitute a native system font so it
+    # renders via macOS's own font files instead of falling back to a bundled
+    # Windows TTF rasterized by FreeType, which looks noticeably rougher.
+    # Verdana and Tahoma are genuine macOS system fonts already (Apple ships
+    # the real Microsoft-licensed TTFs), so they're left alone on purpose.
+    $WINE_BIN reg add 'HKCU\Software\Wine\Fonts\Replacements' /v "Segoe UI" /t REG_SZ /d "Helvetica Neue" /f >/dev/null 2>&1
+
     COMPUTERNAME=$($WINE_BIN cmd /c echo %COMPUTERNAME% 2>/dev/null | tr -d '\r\n')
     if [ -n "$COMPUTERNAME" ]; then
         APPDATA_DIR="$WINEPREFIX/drive_c/users/$(whoami)/AppData/Roaming/TypingMaster11"
