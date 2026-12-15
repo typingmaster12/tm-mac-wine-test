@@ -41,17 +41,50 @@ jobs:
           # build time. Retry a few times: Homebrew's lock-dir creation is known to
           # race/fail intermittently (Errno::EEXIST on var/homebrew/locks) with no
           # real build problem, and that's wasted whole multi-hour runs before.
+          ok=0
           for attempt in 1 2 3; do
-            if arch -x86_64 "$HOMEBREW_X86/bin/brew" install bison pkg-config freetype gettext; then
-              exit 0
+            if arch -x86_64 "$HOMEBREW_X86/bin/brew" install bison pkg-config freetype gettext libpng brotli; then
+              ok=1
+              break
             fi
             echo "brew install attempt $attempt failed, retrying..."
             rm -rf "$HOMEBREW_X86/var/homebrew/locks"
             sleep 10
           done
-          exit 1
+          [ "$ok" = "1" ] || exit 1
           echo "$HOMEBREW_X86/bin" >> "$GITHUB_PATH"
           echo "$HOMEBREW_X86/opt/bison/bin" >> "$GITHUB_PATH"
+
+      - name: Build a portable FreeType (old version, no libhvf dependency - fixes fonts missing on macOS Ventura, typingmaster12/tm-mac-wine-test#2)
+        run: |
+          # FreeType 2.14+ (what Homebrew currently ships) added an Apple-only
+          # COLRv1 color/variable-font rendering module that unconditionally
+          # calls into /usr/lib/libhvf.dylib - a system library that doesn't
+          # exist on older macOS (confirmed: Ventura). That breaks Wine's
+          # dlopen("libfreetype.6.dylib") there, silently disabling all font
+          # rendering while the rest of the app keeps working (GH issue #2).
+          # TypingMaster has no colored/variable emoji fonts, so build an
+          # older FreeType ourselves that predates this module entirely - its
+          # only runtime deps are then libz/libbz2 (present on every
+          # supported macOS) plus our own bundled libpng/libbrotli.
+          export PATH="$HOMEBREW_X86/bin:$PATH"
+          export PKG_CONFIG_PATH="$HOMEBREW_X86/opt/libpng/lib/pkgconfig:$HOMEBREW_X86/opt/brotli/lib/pkgconfig:$HOMEBREW_X86/lib/pkgconfig"
+          curl -L -o freetype.tar.xz "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz"
+          mkdir -p "$HOME/freetype-src"
+          tar -xJf freetype.tar.xz -C "$HOME/freetype-src" --strip-components=1
+          SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+          cd "$HOME/freetype-src"
+          arch -x86_64 ./configure --prefix="$HOME/freetype-portable" --disable-static --without-harfbuzz \
+            CC="arch -x86_64 clang -arch x86_64 -isysroot $SDKROOT -mmacosx-version-min=10.13"
+          arch -x86_64 make -j$(sysctl -n hw.ncpu)
+          arch -x86_64 make install
+          echo "=== verifying no libhvf dependency ==="
+          if otool -L "$HOME/freetype-portable/lib/libfreetype.6.dylib" | grep -q libhvf; then
+            echo "ERROR: portable freetype still depends on libhvf.dylib"
+            otool -L "$HOME/freetype-portable/lib/libfreetype.6.dylib"
+            exit 1
+          fi
+          otool -L "$HOME/freetype-portable/lib/libfreetype.6.dylib"
 
       - name: Install llvm-mingw (needed for the WOW64/32-bit PE side)
         run: |
@@ -117,7 +150,7 @@ jobs:
         run: |
           EXTRALIBS="$HOME/wine-install/usr/local/extralibs"
           mkdir -p "$EXTRALIBS"
-          cp "$HOMEBREW_X86/opt/freetype/lib/libfreetype.6.dylib" \
+          cp "$HOME/freetype-portable/lib/libfreetype.6.dylib" \
              "$HOMEBREW_X86/opt/libpng/lib/libpng16.16.dylib" \
              "$HOMEBREW_X86/opt/brotli/lib/libbrotlidec.1.dylib" \
              "$HOMEBREW_X86/lib/libbrotlicommon.1.dylib" \
