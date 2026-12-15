@@ -9,7 +9,7 @@ We're releasing a new beta build of TypingMaster for Mac that replaces the Windo
 
 ## What changed, in plain terms
 
-TypingMaster for Windows runs on Mac through a compatibility layer that translates Windows program calls into macOS equivalents — similar to how some Windows games run on Mac via tools like CrossOver or Proton. Our previous beta used a general-purpose, community-maintained build of this layer. Some users hit crashes during startup or while typing, caused by low-level incompatibilities in that build.
+TypingMaster for Windows runs on Mac through a compatibility layer that translates Windows program calls into macOS equivalents — similar to how some Windows games run on Mac via tools like CrossOver or Proton. Our Linux version uses a general-purpose, community-maintained build of this layer, but its not suitable for Mac.
 
 This beta swaps in a build of the same open-source engine (Wine), compiled from the source code published by CodeWeavers (the makers of CrossOver, a well-known commercial Mac/Windows compatibility product). CodeWeavers maintains a large set of fixes and compatibility patches on top of vanilla Wine, and publishes the source as required by its open-source license. We compiled that source ourselves, targeting the same architecture your Mac already runs TypingMaster on, so it's a drop-in replacement — same app, same files, different engine underneath.
 
@@ -23,8 +23,7 @@ It is **not** a native Apple Silicon (arm64) build of TypingMaster — it still 
 
 ## What to expect
 
-- The app should look and behave exactly like the regular TypingMaster for Mac — same interface, same courses, same typing tests.
-- Startup and typing should be noticeably more stable, especially on configurations that previously crashed.
+- The app should look and behave exactly like the regular TypingMaster — same interface, same courses, same typing tests.
 - As with any beta, please report anything that looks off: slow startup, visual glitches, sound issues, or crashes.
 
 ## How to install and use it
