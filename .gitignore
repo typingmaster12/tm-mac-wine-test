@@ -1,2 +1,6 @@
 .ssh-build-mac/
 *.dmg
+*.cer
+*.certSigningRequest
+*.p12
+*.p8
