@@ -8,11 +8,11 @@ create-dmg \
   --volname "TypingMaster" \
   --background "/tmp/dmg-bg-raw.png" \
   --window-pos 200 120 \
-  --window-size 600 400 \
+  --window-size 600 450 \
   --icon-size 100 \
-  --icon "TypingMaster.app" 150 200 \
+  --icon "TypingMaster.app" 150 190 \
   --hide-extension "TypingMaster.app" \
-  --app-drop-link 450 200 \
+  --app-drop-link 450 190 \
   --no-internet-enable \
   "TypingMaster-Mac-Beta.dmg" \
   "TypingMaster.app"
