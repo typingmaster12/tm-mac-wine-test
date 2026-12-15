@@ -86,7 +86,7 @@
 23=Vérifier les mises à jour
 44=lic.
 45=http://www.TypingMaster.com/fr/
-301=Copyright 1992-2021 TypingMaster, Inc. Tous droits réservés.
+301=Copyright 2027 Cloud Kayak Labs, Inc. Tous droits réservés.
 302=Version d'essai limitée
 303=Services de licence
 304=Seul le Satellite est enregistré.
@@ -743,7 +743,7 @@
 1290=&Non
 //
 1287=Satellite TypingMaster
-1299=Copyright 1992-2021 TypingMaster, Inc. Tous droits réservés.
+1299=Copyright 2027 Cloud Kayak Labs, Inc. Tous droits réservés.
 //
 1300=Personnel
 1291=Paramètres personnels
@@ -820,7 +820,7 @@
 1149=&Exit
 //
 1150=Aide
-1029=Copyright 1992-2021 TypingMaster, Inc.
+1029=Copyright 2027 Cloud Kayak Labs, Inc.
 1030=Pour une documentation à jour, allez sur http://www.TypingMaster.com/fr/
 //
 1151=&Au sujet de...
@@ -1004,7 +1004,7 @@
 1068=Précision :
 1069=Vitesse nette :
 1070=Signature :
-1071=Copyright 1992-2021 par TypingMaster, Inc. Tous droits réservés.
+1071=Copyright 2027 par Cloud Kayak Labs, Inc. Tous droits réservés.
 1072=Renseignements supplémentaires au http://www.TypingMaster.com/fr/
 1073=Rapport de l'utilisateur
 1074=TypingMaster

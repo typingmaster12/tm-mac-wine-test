@@ -128,7 +128,7 @@
 23=Check for updates
 44=lic.
 45=http://www.TypingMaster.com
-301=Copyright 2026 Cloud Kayak Labs, Inc. All rights reserved.
+301=Copyright 2027 Cloud Kayak Labs, Inc. All rights reserved.
 302=Free Trial Active
 303=License Services
 304=Only the Typing Meter is registered.
@@ -495,12 +495,12 @@
 312=Some problems detected
 313=A number of problems have been detected
 314=A lot of problems have been detected
-315=Training Not Necessary
+315=Training Optional Today
 316=Training Recommended
 317=Training Highly Recommended
 318=Urgent Need for Training!
 319=No problems found yet
-320=No serious problems have been detected
+320=Only minor problems have been detected
 321=Some problems have been detected
 322=A number of problems have been detected
 323=A lot of problems have been detected
@@ -859,7 +859,7 @@
 //Typing Meter settings
 /////////////////////////////////////////////////////////////
 1287=Typing Master Typing Meter
-1299=Copyright 2026 Cloud Kayak Labs, Inc. All rights reserved.
+1299=Copyright 2027 Cloud Kayak Labs, Inc. All rights reserved.
 
 //Personal tab
 1300=Personal
@@ -957,7 +957,7 @@
 
 //About topmenu
 1150=Help
-1029=Copyright 2026 Cloud Kayak Labs, Inc. All rights reserved.
+1029=Copyright 2027 Cloud Kayak Labs, Inc. All rights reserved.
 1030=For latest documentation, visit http://www.TypingMaster.com
 
 /////////////////////////////////////////////////////////////
@@ -1206,7 +1206,7 @@
 1068=Accuracy:
 1069=Net Speed:
 1070=Signature:
-1071=Copyright 2026 by Cloud Kayak Labs, Inc. All rights reserved.
+1071=Copyright 2027 by Cloud Kayak Labs, Inc. All rights reserved.
 1072=More information at www.TypingMaster.com
 1073=User Report
 1074=Typing Master
@@ -1571,7 +1571,7 @@
 1476=Choose Password
 1477=Your administrator asks you to choose the password to be used in this software.
 
-1478=Earn Free Licenses
+1478=Recover Lost License Key
 1479=Make Full &Backup
 
 // GOAL levels
@@ -1776,7 +1776,7 @@
 1802=Lesson Completed!
 1803=Next lesson
 1804=Unlock This Lesson and All Extra Courses
-1805=You can complete the first two lessons of the touch typing course with this limited trial version. A full version is required to access the rest of the lessons.
+1805=Your free Premium trial has ended, but you can keep learning. The first exercise of every lesson stays free, covering all keyboard keys. Upgrade to unlock everything.
 1806=Enter License Key
 1807=Training
 1808=Analysis

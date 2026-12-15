@@ -30,7 +30,7 @@
 24=Gebruiker 
 25=Producent 
 26=Bedrijf: 
-27=TypingMaster, Inc. 
+27=Cloud Kayak Labs, Inc. 
 28=Hyvink‰‰, Finland 
 29=Email 
 30=WWW 
@@ -289,7 +289,7 @@
 284=Links 
 285=Rechts 
 286=Midden 
-301=Copyright 1992-2023 TypingMaster, Inc. Alle rechten voorbehouden. 
+301=Copyright 2027 Cloud Kayak Labs, Inc. Alle rechten voorbehouden. 
 302=Demoversie 
 303=Licentiediensten
 304=Alleen de Satellite is geregistreerd. 
@@ -763,7 +763,7 @@
 1026= groepen 
 1027=Nieuwe groep 
 1028=#1550 De gebruikersdatabase is al in gebruik (geblokkeerd) 
-1029=Copyright 1999 - 2023 TypingMaster, Inc. 
+1029=Copyright 2027 Cloud Kayak Labs, Inc. 
 1030=Voor de meest recente documentatie, bezoek http://www.typingmaster.com 
 1031=Nieuwe gebruiker
 1032=Nieuwe gebruiker
@@ -805,7 +805,7 @@
 1068=Nauwkeurigheid: 
 1069=Netto snelheid: 
 1070=Handtekening: 
-1071=Copyright 1992-2023 TypingMaster, Inc. Alle rechten voorbehouden. 
+1071=Copyright 2027 Cloud Kayak Labs, Inc. Alle rechten voorbehouden. 
 1072=Meer informatie op http://www.typingmaster.com 
 1073=Gebruikersrapport 
 1074=TypingMaster 
@@ -1034,7 +1034,7 @@
 1296=Beveiliging 
 1297=A&nalyseer of verzamel de moeilijke woorden niet. 
 1298=Selecteer deze optie om hoge-beveiliging te waarborgen. 
-1299=Copyright 1992-2023 TypingMaster, Inc. Alle rechten voorbehouden. 
+1299=Copyright 2027 Cloud Kayak Labs, Inc. Alle rechten voorbehouden. 
 1300=Persoonlijk 
 1301=Applicaties 
 1302=Applicaties die geanalyseerd moeten worden 
