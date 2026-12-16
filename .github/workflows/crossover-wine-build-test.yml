@@ -308,14 +308,45 @@ jobs:
             --sign "$IDENTITY" "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
 
-      - name: Build the DMG installer
+      - name: Build the DMG installer (background + arranged icons, matching make-release-dmg.sh)
         if: success()
         run: |
-          STAGING="$HOME/dmg-staging"
-          rm -rf "$STAGING"; mkdir -p "$STAGING"
-          cp -R "$HOME/TypingMaster.app" "$STAGING/"
-          ln -s /Applications "$STAGING/Applications"
-          hdiutil create -volname "TypingMaster" -srcfolder "$STAGING" -ov -format UDBZ "$HOME/TypingMaster-Mac-Beta.dmg"
+          # The plain hdiutil-only version of this step (no background image,
+          # no arranged icons, no "TypingMaster" wrapper folder) produced a
+          # DMG that looked meaningfully worse than the one already live on
+          # the website - this repo already has make-release-dmg.sh +
+          # make-dmg-background.swift for exactly this, they just weren't
+          # wired into CI. Reproduce that same install experience here.
+          brew install create-dmg
+          swift "${{ github.workspace }}/make-dmg-background.swift"
+          rm -f "$HOME/TypingMaster-Mac-Beta.dmg"
+          rm -f "$HOME"/rw.*.TypingMaster-Mac-Beta.dmg
+          cd "$HOME"
+          # create-dmg drives Finder via AppleScript to arrange icons/the
+          # background, and is known to sometimes exit non-zero (commonly 2)
+          # even though it finished and produced a valid DMG - this step's
+          # shell runs with -e, so don't let that false failure take down a
+          # ~3.5h build; verify the actual output file instead.
+          set +e
+          create-dmg \
+            --volname "TypingMaster" \
+            --background "/tmp/dmg-bg-raw.png" \
+            --window-pos 200 120 \
+            --window-size 600 550 \
+            --icon-size 100 \
+            --icon "TypingMaster.app" 150 190 \
+            --hide-extension "TypingMaster.app" \
+            --app-drop-link 450 190 \
+            --no-internet-enable \
+            "TypingMaster-Mac-Beta.dmg" \
+            "TypingMaster.app"
+          CREATE_DMG_STATUS=$?
+          set -e
+          if [ ! -s "$HOME/TypingMaster-Mac-Beta.dmg" ]; then
+            echo "create-dmg exited $CREATE_DMG_STATUS and produced no usable DMG"
+            exit 1
+          fi
+          echo "create-dmg exited $CREATE_DMG_STATUS; DMG file present, continuing"
 
       - name: Re-check every binary inside the built DMG and re-sign any that lost their signature during packaging
         if: success()
