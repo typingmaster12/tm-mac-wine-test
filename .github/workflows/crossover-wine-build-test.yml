@@ -7,6 +7,14 @@ on:
         description: "Windows DPI value to bake into the first-run registry (96=100%, 120=125%, 144=150%)"
         required: false
         default: "120"
+      launcher_type:
+        description: "App launcher: shell (current, working) or native (experimental - fixes window not coming to front, not yet verified on a signed/notarized build)"
+        required: false
+        type: choice
+        options:
+          - shell
+          - native
+        default: shell
 
 jobs:
   build-and-sign:
@@ -183,9 +191,29 @@ jobs:
           cp -R "$HOME/wine-install/usr/local/bin" "$HOME/wine-install/usr/local/lib" "$HOME/wine-install/usr/local/share" "$HOME/wine-install/usr/local/extralibs" "$APP/Contents/Resources/wine/"
           cp -R "${{ github.workspace }}/app-resources/typingmaster" "$APP/Contents/Resources/typingmaster"
           cp -R "${{ github.workspace }}/app-resources/Licenses" "$APP/Contents/Resources/Licenses"
-          cp "${{ github.workspace }}/app-resources/TypingMaster-launcher.sh" "$APP/Contents/MacOS/TypingMaster"
-          sed -i '' 's/LogPixels \/t REG_DWORD \/d [0-9]*/LogPixels \/t REG_DWORD \/d ${{ github.event.inputs.dpi }}/' "$APP/Contents/MacOS/TypingMaster"
-          chmod +x "$APP/Contents/MacOS/TypingMaster"
+
+          if [ "${{ github.event.inputs.launcher_type }}" = "native" ]; then
+            # Experimental native launcher: fixes the Wine window opening
+            # behind whatever app you clicked from (confirmed root cause:
+            # a bash-script CFBundleExecutable never registers as a real
+            # application with the window server, so NSRunningApplication
+            # activation silently no-ops for it). Not yet verified on an
+            # actual signed/notarized build - local ad-hoc testing is
+            # blocked by this machine's Gatekeeper policy.
+            cp "${{ github.workspace }}/app-resources/TypingMaster-run.sh" "$APP/Contents/Resources/TypingMaster-run.sh"
+            sed -i '' 's/LogPixels \/t REG_DWORD \/d [0-9]*/LogPixels \/t REG_DWORD \/d ${{ github.event.inputs.dpi }}/' "$APP/Contents/Resources/TypingMaster-run.sh"
+            chmod +x "$APP/Contents/Resources/TypingMaster-run.sh"
+            clang -arch x86_64 -arch arm64 -fobjc-arc -framework Cocoa \
+              -o "$APP/Contents/MacOS/TypingMaster" \
+              "${{ github.workspace }}/app-resources/TypingMaster-launcher.m"
+            chmod +x "$APP/Contents/MacOS/TypingMaster"
+            LSUIELEMENT_ENTRY="<key>LSUIElement</key><true/>"
+          else
+            cp "${{ github.workspace }}/app-resources/TypingMaster-run.sh" "$APP/Contents/MacOS/TypingMaster"
+            sed -i '' 's/LogPixels \/t REG_DWORD \/d [0-9]*/LogPixels \/t REG_DWORD \/d ${{ github.event.inputs.dpi }}/' "$APP/Contents/MacOS/TypingMaster"
+            chmod +x "$APP/Contents/MacOS/TypingMaster"
+            LSUIELEMENT_ENTRY=""
+          fi
 
           cat > "$APP/Contents/Info.plist" << PLIST
           <?xml version="1.0" encoding="UTF-8"?>
@@ -202,6 +230,7 @@ jobs:
               <key>CFBundleIconFile</key><string>TypingMaster.icns</string>
               <key>LSMinimumSystemVersion</key><string>10.15</string>
               <key>NSHighResolutionCapable</key><true/>
+              $LSUIELEMENT_ENTRY
           </dict>
           </plist>
           PLIST
