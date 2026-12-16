@@ -9,7 +9,7 @@ on:
         default: "120"
 
 jobs:
-  build-and-package:
+  build-and-sign:
     runs-on: macos-latest
     timeout-minutes: 300
     steps:
@@ -326,19 +326,54 @@ jobs:
           hdiutil convert "$HOME/TypingMaster-Mac-Beta-rw.dmg" -format UDZO -o "$DMG"
           rm -f "$HOME/TypingMaster-Mac-Beta-rw.dmg"
 
-      - name: Notarize and staple the DMG
-        if: success()
+      - name: Clean up the temporary signing keychain
+        if: always()
         run: |
-          DMG="$HOME/TypingMaster-Mac-Beta.dmg"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+      - name: Upload the signed (not yet notarized) DMG
+        # Safety net: upload this right after signing succeeds, before notarization
+        # even runs. Notarization is a separate, fast job below - if it fails (Apple
+        # rejection, or a bug in our own script), this ~3.5h build-and-sign job's
+        # output is not lost: "Re-run failed jobs" only reruns the notarize job
+        # against this already-uploaded artifact instead of rebuilding Wine from
+        # scratch.
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TypingMaster-Mac-Beta-signed-dmg
+          path: ~/TypingMaster-Mac-Beta.dmg
+
+  notarize:
+    needs: build-and-sign
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Download the signed DMG from the build-and-sign job
+        uses: actions/download-artifact@v4
+        with:
+          name: TypingMaster-Mac-Beta-signed-dmg
+
+      - name: Notarize and staple the DMG
+        run: |
+          DMG="$PWD/TypingMaster-Mac-Beta.dmg"
           echo "${{ secrets.APPLE_API_KEY_P8_BASE64 }}" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
-          SUBMIT_OUTPUT=$(xcrun notarytool submit "$DMG" \
+
+          # --output-format json + jq, not grep/awk on the human-readable log: the
+          # log prints many "Current status: In Progress..." lines before the final
+          # "status: Accepted" line, and `grep -m1 "status:"` was matching the first
+          # (in-progress) one instead of the final one - a real notarization success
+          # was misread as a failure because of this, wasting a full build.
+          xcrun notarytool submit "$DMG" \
             --key "$RUNNER_TEMP/AuthKey.p8" \
             --key-id "${{ secrets.APPLE_API_KEY_ID }}" \
             --issuer "${{ secrets.APPLE_API_ISSUER_ID }}" \
-            --wait 2>&1)
-          echo "$SUBMIT_OUTPUT"
-          SUBMISSION_ID=$(echo "$SUBMIT_OUTPUT" | grep -m1 "id:" | awk '{print $2}')
-          STATUS=$(echo "$SUBMIT_OUTPUT" | grep -m1 "status:" | awk '{print $2}')
+            --wait --output-format json | tee "$RUNNER_TEMP/submit-output.json"
+
+          SUBMISSION_ID=$(jq -r '.id' "$RUNNER_TEMP/submit-output.json")
+          STATUS=$(jq -r '.status' "$RUNNER_TEMP/submit-output.json")
+          echo "Submission $SUBMISSION_ID status: $STATUS"
+
           if [ "$STATUS" != "Accepted" ]; then
             echo "=== NOT accepted - fetching detailed log ==="
             xcrun notarytool log "$SUBMISSION_ID" \
@@ -350,17 +385,12 @@ jobs:
             rm -f "$RUNNER_TEMP/AuthKey.p8"
             exit 1
           fi
+
           rm -f "$RUNNER_TEMP/AuthKey.p8"
           xcrun stapler staple "$DMG"
-          cp "$DMG" "${{ github.workspace }}/TypingMaster-Mac-Beta.dmg"
+          xcrun stapler validate "$DMG"
 
-      - name: Clean up the temporary signing keychain
-        if: always()
-        run: |
-          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
-
-      - name: Upload DMG artifact
-        if: success()
+      - name: Upload final notarized DMG artifact
         uses: actions/upload-artifact@v4
         with:
           name: TypingMaster-Mac-Beta-dmg
