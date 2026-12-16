@@ -204,6 +204,7 @@ jobs:
             sed -i '' 's/LogPixels \/t REG_DWORD \/d [0-9]*/LogPixels \/t REG_DWORD \/d ${{ github.event.inputs.dpi }}/' "$APP/Contents/Resources/TypingMaster-run.sh"
             chmod +x "$APP/Contents/Resources/TypingMaster-run.sh"
             clang -arch x86_64 -arch arm64 -fobjc-arc -framework Cocoa \
+              -mmacosx-version-min=10.15 -isysroot "$(xcrun --sdk macosx --show-sdk-path)" \
               -o "$APP/Contents/MacOS/TypingMaster" \
               "${{ github.workspace }}/app-resources/TypingMaster-launcher.m"
             chmod +x "$APP/Contents/MacOS/TypingMaster"
