@@ -13,6 +13,8 @@ tarball (the upstream Wine project plus CodeWeavers' own patches), built
 unmodified except for standard build-configuration flags (enabling i386+x86_64
 WOW64 support, so 32-bit Windows programs run correctly). No changes were made
 to Wine's own source code.
+Uses CrossOver Wine sources by CodeWeavers, available from
+https://www.codeweavers.com/crossover/source
 Corresponding source: https://media.codeweavers.com/pub/crossover/source/
 The exact build steps used are public in this project's own build script:
 https://github.com/typingmaster12/tm-mac-wine-test
