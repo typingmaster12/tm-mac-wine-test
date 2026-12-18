@@ -12,7 +12,7 @@ This repository builds and packages the macOS beta of [TypingMaster](https://www
 
 **Wine and its dependencies are open source; TypingMaster itself is proprietary.**
 
-- **Wine**, as published by CodeWeavers in the CrossOver source, is distributed under the [GNU Lesser General Public License v2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). The only modification this repo makes to Wine's own source is a one-line build-time patch in the CI workflow (defining `SONAME_LIBVULKAN` in `dlls/win32u/vulkan.c`); the rest of this repo is build/packaging tooling around an unmodified Wine build.
+- **Wine**, as published by CodeWeavers in the CrossOver source, is distributed under the [GNU Lesser General Public License v2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). The only modification this repo makes to Wine's own source is a one-line build-time patch in the CI workflow (defining `SONAME_LIBVULKAN` in `dlls/win32u/vulkan.c`); the rest of this repo is build/packaging tooling around an unmodified Wine build. Uses CrossOver Wine sources by CodeWeavers, available from [https://www.codeweavers.com/crossover/source](https://www.codeweavers.com/crossover/source).
 - **FreeType** — [The FreeType Project License](https://freetype.org/license.html)
 - **libpng** — [PNG Reference Library License](https://www.libpng.org/pub/png/src/libpng-LICENSE.txt)
 - **Brotli** — [MIT License](https://github.com/google/brotli/blob/master/LICENSE)
