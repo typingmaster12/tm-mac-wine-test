@@ -189,6 +189,19 @@ jobs:
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           mkdir -p "$APP/Contents/Resources/wine"
           cp -R "$HOME/wine-install/usr/local/bin" "$HOME/wine-install/usr/local/lib" "$HOME/wine-install/usr/local/share" "$HOME/wine-install/usr/local/extralibs" "$APP/Contents/Resources/wine/"
+
+          # TypingMaster never uses Vulkan, and MoltenVK isn't bundled (it
+          # needs to configure/build against *something* named by
+          # SONAME_LIBVULKAN, see the vulkan.c patch step above, but we don't
+          # ship an actual libMoltenVK.dylib). Loading winevulkan.so would
+          # dlopen a MoltenVK dylib that doesn't exist on the user's Mac and
+          # hard-fail (typingmaster12/tm-mac-wine-test#7). Ship without any
+          # Vulkan driver at all instead, so a Windows app probing for it
+          # just sees a missing optional DLL - the same "no Vulkan here"
+          # signal a real Windows machine without a Vulkan driver gives -
+          # rather than a fatal dlopen error.
+          find "$APP/Contents/Resources/wine/lib/wine" \( -name 'winevulkan.*' -o -name 'vulkan-1.dll' \) -delete
+
           cp -R "${{ github.workspace }}/app-resources/typingmaster" "$APP/Contents/Resources/typingmaster"
           cp -R "${{ github.workspace }}/app-resources/Licenses" "$APP/Contents/Resources/Licenses"
 
