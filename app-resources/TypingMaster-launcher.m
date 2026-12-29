@@ -35,22 +35,28 @@ static NSRunningApplication *findRunningWineInstance(NSString *wineDirPrefix) {
 // A matching process (wineserver, or the wine helper) can exist seconds
 // before winemac.drv actually creates the visible window - activating the
 // moment the PROCESS appears is too early and wastes the one activation
-// attempt on nothing. Check for an actual on-screen window owned by that
-// pid instead, so we only activate once there's something to bring forward.
-static BOOL hasOnScreenWindow(pid_t pid) {
+// attempt on nothing. Check for actual on-screen windows owned by that pid
+// instead, so we only activate once there's something to bring forward.
+// Returns the set of that pid's current on-screen window numbers (by
+// kCGWindowNumber), so the caller can tell a genuinely NEW window (e.g. the
+// real app window replacing an earlier "please wait" dialog) from one
+// already seen - TypingMaster's first-run setup can show a please-wait
+// dialog within a second or two, then take 1-2 more minutes before the
+// actual app window appears, so "a window exists" is not the same question
+// as "the window we care about exists".
+static NSSet<NSNumber *> *onScreenWindowNumbers(pid_t pid) {
     CFArrayRef windows = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID);
-    if (!windows) return NO;
-    BOOL found = NO;
+    if (!windows) return [NSSet set];
+    NSMutableSet<NSNumber *> *numbers = [NSMutableSet set];
     CFIndex count = CFArrayGetCount(windows);
     for (CFIndex i = 0; i < count; i++) {
         NSDictionary *info = (__bridge NSDictionary *)CFArrayGetValueAtIndex(windows, i);
         if ([info[(id)kCGWindowOwnerPID] intValue] == pid) {
-            found = YES;
-            break;
+            [numbers addObject:info[(id)kCGWindowNumber]];
         }
     }
     CFRelease(windows);
-    return found;
+    return numbers;
 }
 
 @interface LauncherDelegate : NSObject <NSApplicationDelegate>
@@ -60,14 +66,14 @@ static BOOL hasOnScreenWindow(pid_t pid) {
     NSString *_scriptPath;
     NSString *_wineDirPrefix;
     NSTask *_task;
-    BOOL _activatedOnce;
+    NSSet<NSNumber *> *_seenWindowNumbers;
 }
 
 - (instancetype)initWithScriptPath:(NSString *)scriptPath wineDirPrefix:(NSString *)wineDirPrefix {
     self = [super init];
     _scriptPath = scriptPath;
     _wineDirPrefix = wineDirPrefix;
-    _activatedOnce = NO;
+    _seenWindowNumbers = [NSSet set];
     return self;
 }
 
@@ -83,10 +89,11 @@ static BOOL hasOnScreenWindow(pid_t pid) {
         return;
     }
 
-    // Case 2: first launch. Start it, then watch for its window to
-    // appear and activate it exactly once (not repeatedly - continuing
-    // to force activation after that would steal focus back if the user
-    // deliberately switches to another app while TypingMaster is loading).
+    // Case 2: first launch. Start it, then watch for its window(s) to
+    // appear and activate each genuinely new one as it shows up (see
+    // below) - but never re-activate on a window already seen, so this
+    // doesn't steal focus back if the user deliberately switches to
+    // another app while TypingMaster is loading.
     _task = [[NSTask alloc] init];
     _task.executableURL = [NSURL fileURLWithPath:@"/bin/bash"];
     _task.arguments = @[_scriptPath];
@@ -103,24 +110,35 @@ static BOOL hasOnScreenWindow(pid_t pid) {
     }
 
     // Give the first-run setup (font registry tweaks, dialog, install
-    // copy) room to take a while; keep checking for up to 5 minutes. Only
-    // latch "activated" once we've confirmed an actual on-screen window
-    // exists for the process - activating the instant the process itself
-    // appears is too early (its window isn't mapped yet) and silently
-    // no-ops, which left the window stuck behind whatever app you clicked
-    // from on exactly this check before.
+    // copy) room to take a while; keep checking for up to 5 minutes.
+    // Re-activate whenever a window we haven't seen before shows up, not
+    // just the first time any window appears: TypingMaster's first run can
+    // show a "please wait" dialog within a second or two, then take 1-2
+    // more minutes before the real app window appears as a SEPARATE
+    // window. Activating once for the please-wait dialog and then never
+    // again left the real window stuck behind whatever app you clicked
+    // from - exactly what was seen testing the previous one-shot version.
     __block int elapsed = 0;
     [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
         elapsed++;
-        if (self->_activatedOnce || elapsed > 600) {
+        if (elapsed > 600) {
             [timer invalidate];
             return;
         }
         NSRunningApplication *app = findRunningWineInstance(self->_wineDirPrefix);
-        if (app && hasOnScreenWindow(app.processIdentifier)) {
+        if (!app) return;
+        NSSet<NSNumber *> *current = onScreenWindowNumbers(app.processIdentifier);
+        if (current.count == 0) return;
+        BOOL hasNewWindow = NO;
+        for (NSNumber *num in current) {
+            if (![self->_seenWindowNumbers containsObject:num]) {
+                hasNewWindow = YES;
+                break;
+            }
+        }
+        self->_seenWindowNumbers = current;
+        if (hasNewWindow) {
             [app activateWithOptions:NSApplicationActivateAllWindows];
-            self->_activatedOnce = YES;
-            [timer invalidate];
         }
     }];
 }
