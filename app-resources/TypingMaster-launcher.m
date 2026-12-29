@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#import <ApplicationServices/ApplicationServices.h>
 
 // Native launcher for the Wine-hosted TypingMaster.exe (experimental,
 // alternative to the plain-bash CFBundleExecutable).
@@ -29,6 +30,27 @@ static NSRunningApplication *findRunningWineInstance(NSString *wineDirPrefix) {
         }
     }
     return nil;
+}
+
+// A matching process (wineserver, or the wine helper) can exist seconds
+// before winemac.drv actually creates the visible window - activating the
+// moment the PROCESS appears is too early and wastes the one activation
+// attempt on nothing. Check for an actual on-screen window owned by that
+// pid instead, so we only activate once there's something to bring forward.
+static BOOL hasOnScreenWindow(pid_t pid) {
+    CFArrayRef windows = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID);
+    if (!windows) return NO;
+    BOOL found = NO;
+    CFIndex count = CFArrayGetCount(windows);
+    for (CFIndex i = 0; i < count; i++) {
+        NSDictionary *info = (__bridge NSDictionary *)CFArrayGetValueAtIndex(windows, i);
+        if ([info[(id)kCGWindowOwnerPID] intValue] == pid) {
+            found = YES;
+            break;
+        }
+    }
+    CFRelease(windows);
+    return found;
 }
 
 @interface LauncherDelegate : NSObject <NSApplicationDelegate>
@@ -81,9 +103,12 @@ static NSRunningApplication *findRunningWineInstance(NSString *wineDirPrefix) {
     }
 
     // Give the first-run setup (font registry tweaks, dialog, install
-    // copy) room to take a while; keep checking for the window for up to
-    // 5 minutes, but stop checking (not stop running) the moment it's
-    // been activated once.
+    // copy) room to take a while; keep checking for up to 5 minutes. Only
+    // latch "activated" once we've confirmed an actual on-screen window
+    // exists for the process - activating the instant the process itself
+    // appears is too early (its window isn't mapped yet) and silently
+    // no-ops, which left the window stuck behind whatever app you clicked
+    // from on exactly this check before.
     __block int elapsed = 0;
     [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
         elapsed++;
@@ -92,7 +117,7 @@ static NSRunningApplication *findRunningWineInstance(NSString *wineDirPrefix) {
             return;
         }
         NSRunningApplication *app = findRunningWineInstance(self->_wineDirPrefix);
-        if (app) {
+        if (app && hasOnScreenWindow(app.processIdentifier)) {
             [app activateWithOptions:NSApplicationActivateAllWindows];
             self->_activatedOnce = YES;
             [timer invalidate];
