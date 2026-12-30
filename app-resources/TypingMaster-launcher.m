@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <libproc.h>
 
 // Native launcher for the Wine-hosted TypingMaster.exe (experimental,
 // alternative to the plain-bash CFBundleExecutable).
@@ -18,18 +19,41 @@
 // already running must bring the EXISTING window forward, not spawn a
 // second Wine process pointed at the same WINEPREFIX (which doesn't work
 // - the prefix is single-instance by nature) and not do nothing. We track
-// the running instance via NSRunningApplication (keyed by our own bundle's
-// wine executable path) rather than a lock file, so a stale lock file left
-// behind by a crash can never block a fresh launch.
-
-static NSRunningApplication *findRunningWineInstance(NSString *wineDirPrefix) {
-    for (NSRunningApplication *app in [[NSWorkspace sharedWorkspace] runningApplications]) {
-        NSString *execPath = app.executableURL.path;
-        if (execPath && [execPath hasPrefix:wineDirPrefix] && !app.terminated) {
-            return app;
+// the running instance by scanning for its process name directly (see
+// findRunningWineInstance below) rather than a lock file, so a stale lock
+// file left behind by a crash can never block a fresh launch.
+//
+// Confirmed via `ps aux` on a real test build (run #41) that matching by
+// executable PATH (the previous approach) was wrong: Wine runs the actual
+// windowed TypingMaster.exe as its own separate child process, and `ps`
+// shows its path rewritten to a Windows-style path like
+// ":\Program Files\TypingMaster\TypingMaster.exe" - never a macOS path
+// under our app bundle's wine/ directory at all. So the previous
+// path-prefix match (whether against the launcher's own bundle or
+// anything else) was silently finding the wrong process - or none -
+// regardless of how the activation polling itself was written, which is
+// why every earlier version of this file's window-activation logic
+// appeared to do nothing on a real signed/notarized install. Matching by
+// process NAME ("TypingMaster.exe") instead is robust to Wine's process
+// hierarchy and argv[0] rewriting.
+static pid_t findRunningWineInstancePid(void) {
+    int bufSize = proc_listallpids(NULL, 0);
+    if (bufSize <= 0) return -1;
+    NSMutableData *buf = [NSMutableData dataWithLength:(NSUInteger)bufSize * sizeof(pid_t) * 2];
+    int count = proc_listallpids(buf.mutableBytes, (int)buf.length);
+    pid_t *pids = (pid_t *)buf.mutableBytes;
+    for (int i = 0; i < count; i++) {
+        pid_t pid = pids[i];
+        if (pid <= 0) continue;
+        char name[2 * MAXCOMLEN] = {0};
+        if (proc_name(pid, name, sizeof(name)) > 0) {
+            NSString *procName = [NSString stringWithUTF8String:name];
+            if ([procName caseInsensitiveCompare:@"TypingMaster.exe"] == NSOrderedSame) {
+                return pid;
+            }
         }
     }
-    return nil;
+    return -1;
 }
 
 // A matching process (wineserver, or the wine helper) can exist seconds
@@ -64,15 +88,13 @@ static NSSet<NSNumber *> *onScreenWindowNumbers(pid_t pid) {
 
 @implementation LauncherDelegate {
     NSString *_scriptPath;
-    NSString *_wineDirPrefix;
     NSTask *_task;
     NSSet<NSNumber *> *_seenWindowNumbers;
 }
 
-- (instancetype)initWithScriptPath:(NSString *)scriptPath wineDirPrefix:(NSString *)wineDirPrefix {
+- (instancetype)initWithScriptPath:(NSString *)scriptPath {
     self = [super init];
     _scriptPath = scriptPath;
-    _wineDirPrefix = wineDirPrefix;
     _seenWindowNumbers = [NSSet set];
     return self;
 }
@@ -82,7 +104,8 @@ static NSSet<NSNumber *> *onScreenWindowNumbers(pid_t pid) {
     // icon again, or clicked it while the window is just hidden/behind
     // something). Bring the existing window forward and quit - do not
     // launch a second Wine process against the same prefix.
-    NSRunningApplication *existing = findRunningWineInstance(_wineDirPrefix);
+    pid_t existingPid = findRunningWineInstancePid();
+    NSRunningApplication *existing = existingPid > 0 ? [NSRunningApplication runningApplicationWithProcessIdentifier:existingPid] : nil;
     if (existing) {
         [existing activateWithOptions:NSApplicationActivateAllWindows];
         [NSApp terminate:nil];
@@ -125,9 +148,11 @@ static NSSet<NSNumber *> *onScreenWindowNumbers(pid_t pid) {
             [timer invalidate];
             return;
         }
-        NSRunningApplication *app = findRunningWineInstance(self->_wineDirPrefix);
+        pid_t pid = findRunningWineInstancePid();
+        if (pid <= 0) return;
+        NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
         if (!app) return;
-        NSSet<NSNumber *> *current = onScreenWindowNumbers(app.processIdentifier);
+        NSSet<NSNumber *> *current = onScreenWindowNumbers(pid);
         if (current.count == 0) return;
         BOOL hasNewWindow = NO;
         for (NSNumber *num in current) {
@@ -149,11 +174,10 @@ int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
         NSString *scriptPath = [bundlePath stringByAppendingPathComponent:@"Contents/Resources/TypingMaster-run.sh"];
-        NSString *wineDirPrefix = [bundlePath stringByAppendingPathComponent:@"Contents/Resources/wine"];
 
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
-        LauncherDelegate *delegate = [[LauncherDelegate alloc] initWithScriptPath:scriptPath wineDirPrefix:wineDirPrefix];
+        LauncherDelegate *delegate = [[LauncherDelegate alloc] initWithScriptPath:scriptPath];
         app.delegate = delegate;
         [app run];
         return 0;
